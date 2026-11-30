@@ -11,11 +11,16 @@
 - Ideally,  participants would build their own device by connecting  some cables (nothing too difficult). 
 - Participants will not code, so the code will be pre-loaded by organizers in the devices. 
 - We **MUST** guarantee system works effectively, avoid concurrency issues, network overload, etc. 
-    - MUST give the protocol proper testing, don't want surprises on game night
+    - MUST give the protocol proper testing, I do not want surprises on game night
     - assume the worst
     - if there are microbit simulators use them, also write a testing protocol for trying an actual hardware
     - don't assume datasheets from memory, **always double check**
 - will start with questions and UI in italian, later we will also provide at least bare demo translation for English, so system MUST be easily translatable
+- At startup (and with `validate`) the questions content is checked: if a question has more than one answer, the server won't start and tells you which one. The value is shown in the control panel.
+- In the config panel, settings that differ from the default are highlighted (with the default value next to them)
+    - *Reset settings* (next to *Reset game*) brings them all back to the default without touching scores and devices.
+
+```
 
 ## Tech
 
@@ -42,6 +47,12 @@ Glow ETS (https://glow.earth) is a cultural association that offers, organizes, 
 > - Partiamo dal basso
 
 **Website style**: We can get inspiration from glow.earth website, here are pdf screenshots:  [glow-website-branding.pdf](glow-website-branding.pdf). 
+
+- the site's pink `#e61f5a`, orange, aqua green and blue; 
+- more playful, quiz-like fonts (Fredoka for body text, Carter One for titles and numbers, included in `server/web/static/fonts/`, OFL license)
+- logo in `server/web/static/img/`
+- The background is deliberately light: with a projector in a well-lit room, a dark background "washes out" and turns grey, whereas dark text on white stays readable. Hence: high contrast, thick borders, large text, and every state (answer given, correct, wrong, little time left) also has a symbol or a word, not just a color.
+
 
 ## Done and tested without hardware
 
