@@ -3,7 +3,7 @@
    tab switch) removes the content from the page AND drops the data, so it is not left in the DOM or memory. */
 const $ = id => document.getElementById(id);
 const AUTOHIDE_S = Math.min(600, Math.max(3, parseInt(Q.get("autohide") || "60", 10) || 60));
-let DATA = null, shown = false, idleLeft = 0, tick = null, contentLang = "";
+let DATA = null, shown = false, idleLeft = 0, tick = null, contentLang = "", tab = null;   // tab: round shown
 
 $("back").href = "/control" + (TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : "");
 
@@ -18,16 +18,27 @@ function render() {
   const sel = $("lang");
   sel.innerHTML = DATA.languages.map(l => `<option value="${esc(l)}" ${l === DATA.lang ? "selected" : ""}>${esc(l)}</option>`).join("");
   sel.disabled = false;
-  const multi = new Set(DATA.questions.map(q => q.round)).size > 1;
-  $("list").innerHTML = DATA.questions.map((q, i) => {
-    const head = multi && (i === 0 || DATA.questions[i - 1].round !== q.round) ? `<h2 class="qround">${esc(q.round_name)}</h2>` : "";
+  // one tab per round (opens on the round being played); a quiz without rounds is a plain list
+  const rounds = [];
+  DATA.questions.forEach(q => { if (!rounds[q.round]) rounds[q.round] = { name: q.round_name, n: 0 }; rounds[q.round].n++; });
+  const multi = rounds.length > 1;
+  if (tab === null || !rounds[tab]) {
+    const now = DATA.questions[Math.max(0, DATA.cursor)];
+    tab = now ? now.round : 0;
+  }
+  const tabs = multi ? `<div class="tabs" role="tablist">${rounds.map((r, i) => `<button class="tab" role="tab" data-tab="${i}" aria-selected="${i === tab}">${esc(r.name)} <span class="muted">(${r.n})</span></button>`).join("")}</div>` : "";
+  $("list").innerHTML = tabs + DATA.questions.filter(q => !multi || q.round === tab).map(q => {
     const meta = [q.category, t("q.meta", { s: q.time_s, p: q.points, n: q.penalty })].filter(Boolean).join(" · ");
     const ans = q.answers.map((a, i) => `<li class="${i === q.correct ? "right" : ""}"><span class="key">${LETTERS[i]}</span><span>${esc(a)}</span>${i === q.correct ? `<b class="tick" title="${esc(t("q.correct"))}">✓ ${esc(t("q.correct"))}</b>` : ""}</li>`).join("");
-    return `${head}<article class="qcard ${q.too_many_options ? "toomany" : ""}">
+    return `<article class="qcard ${q.too_many_options ? "toomany" : ""}">
       <div class="qhead"><span class="qnum">${q.index + 1}</span><span class="muted">${esc(meta)}</span>${q.too_many_options ? `<span class="pill bad">${esc(t("q.too_many", { n: DATA.max_options }))}</span>` : ""}</div>
       <h2>${esc(q.text)}</h2><ol class="qans">${ans}</ol>${q.explanation ? `<p class="muted">${esc(q.explanation)}</p>` : ""}</article>`;
   }).join("");
 }
+$("list").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-tab]");
+  if (b) { tab = +b.dataset.tab; render(); }
+});
 function paintState() {
   $("toggle").textContent = t(shown ? "q.hide" : "q.show");
   $("toggle").classList.toggle("primary", !shown);

@@ -33,6 +33,7 @@
  "ctl.unconfirmed": "Senza conferma: squadre {teams}",
  "ctl.team_name": "Nome squadra",
  "ctl.score": "Punti",
+ "ctl.round_questions": "{n} dom.",
  "ctl.adjust": "Correggi",
  "ctl.online": "online",
  "ctl.offline": "offline",

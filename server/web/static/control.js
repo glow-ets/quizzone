@@ -73,13 +73,18 @@ function actionsHtml(s) {
 function teamsHtml(s) {
   // points: total (bold), then one column per round when the quiz has more than one
   const multi = (s.rounds || []).length > 1;
-  const rhead = multi ? s.rounds.map((n, r) => `<th class="num rpt ${r === s.round.index ? "cur" : ""}" title="${esc(n)}">${esc(n)}</th>`).join("") : "";
+  // round names slanted, so a long name does not widen its column; below them, how many questions each round has
+  const cur = r => r === s.round.index ? "cur" : "";
+  const rhead = multi ? s.rounds.map((n, r) => `<th class="rot rpt ${cur(r)}" title="${esc(n)}"><div><span>${esc(n)}</span></div></th>`).join("") : "";
+  const rsub = multi ? (s.round_sizes || []).map((n, r) => `<th class="num rpt sub ${cur(r)}">${esc(t("ctl.round_questions", { n }))}</th>`).join("") : "";
+  const longest = multi ? Math.min(16, Math.max(...s.rounds.map(n => [...n].length))) : 0;
+  const two = multi ? ` rowspan="2"` : "";
   const rows = s.teams.map(tm => `<tr><td>${tm.slot + 1}</td>
     <td><input type="text" class="name" data-name="${tm.slot}" value="${esc(tm.name || "")}" placeholder="${esc(t("team.default", { n: tm.slot + 1 }))}" maxlength="40" aria-label="${esc(t("ctl.team_name"))}"></td>
     <td class="num"><b>${tm.score}</b></td>${multi ? tm.round_scores.map((p, r) => `<td class="num rpt ${r === s.round.index ? "cur" : ""}">${p}</td>`).join("") : ""}
     <td class="adj"><button class="btn" data-adj="${tm.slot}:50">+50</button> <button class="btn" data-adj="${tm.slot}:-50">−50</button></td>
     <td><span class="pill ${tm.online ? "ok" : ""}">${esc(tm.online ? t("ctl.online") : (tm.serial ? t("ctl.offline") : t("ctl.free")))}</span> ${tm.answered ? "●" : ""}</td></tr>`).join("");
-  return `<table><thead><tr><th>#</th><th>${esc(t("ctl.team_name"))}</th><th class="num">${esc(t("ctl.score"))}</th>${rhead}<th>${esc(t("ctl.adjust"))}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="teams" style="--rh:${(longest * 0.4 + 1).toFixed(1)}em"><thead><tr><th${two}>#</th><th${two}>${esc(t("ctl.team_name"))}</th><th class="num"${two}>${esc(t("ctl.score"))}</th>${rhead}<th${two}>${esc(t("ctl.adjust"))}</th><th${two}></th></tr>${multi ? `<tr>${rsub}</tr>` : ""}</thead><tbody>${rows}</tbody></table>`;
 }
 function devicesHtml(s) {
   if (!s.devices.length) return `<p class="muted">${esc(t("ctl.no_devices"))}</p>`;

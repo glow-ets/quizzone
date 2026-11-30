@@ -177,8 +177,16 @@ td.num { font-variant-numeric: tabular-nums; text-align: right; }
 th.num { text-align: right; }
 td.adj { white-space: nowrap; }
 /* per-round points next to the total: lighter, the current round underlined */
-.rpt { color: var(--muted); max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-th.rpt.cur, td.rpt.cur { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.rpt { color: var(--muted); white-space: nowrap; }
+th.rpt.cur, td.rpt.cur { color: var(--ink); }
+td.rpt.cur { text-decoration: underline; text-underline-offset: 3px; }
+table.teams thead th { vertical-align: bottom; }
+table.teams thead tr:first-child th.rot { border-bottom: 0; }
+th.rot { height: var(--rh, 4em); min-width: 2.8em; padding: 0; position: relative; }
+th.rot > div { position: absolute; left: 50%; bottom: 4px; transform-origin: 0 100%; transform: rotate(-45deg); white-space: nowrap; }
+th.rot span { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+th.rot.cur span { text-decoration: underline; text-underline-offset: 3px; }
+th.rpt.sub { font-weight: 400; font-size: 12px; padding-top: 0; }
 td.warn, .num.warn { color: var(--warn-text); font-weight: 700; }
 input[type=text], input[type=number], select { background: var(--bg); border: 2px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
 input.name { width: 150px; }
@@ -205,7 +213,10 @@ label.row input[type=checkbox] { flex: none; width: 18px; height: 18px; accent-c
 .qcard { background: var(--bg); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
 .qcard.toomany { border-color: var(--bad); border-width: 3px; }
 .qcard h2 { margin: 6px 0 8px; font-size: 18px; }
-.qround { margin: 14px 0 0; font-size: 20px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 2px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; padding-top: 4px; }
+.tab { font: inherit; font-weight: 700; font-size: 16px; padding: 8px 16px; border: 2px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0;
+       background: var(--bg-2); color: var(--muted); cursor: pointer; margin-bottom: -2px; }
+.tab[aria-selected="true"] { background: var(--bg); color: var(--ink); border-color: var(--glow); border-bottom: 2px solid var(--bg); }
 .qhead { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .qnum { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: var(--glow); color: var(--on-glow); font-weight: 700; }
 .qans { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

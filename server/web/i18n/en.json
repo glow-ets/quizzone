@@ -33,6 +33,7 @@
  "ctl.unconfirmed": "No confirmation from teams {teams}",
  "ctl.team_name": "Team name",
  "ctl.score": "Score",
+ "ctl.round_questions": "{n} q.",
  "ctl.adjust": "Adjust",
  "ctl.online": "online",
  "ctl.offline": "offline",

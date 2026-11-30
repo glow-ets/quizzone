@@ -987,6 +987,7 @@ class Engine:
                                   for t in teams if t["active"]]
             if control:
                 snap["rounds"] = [self.quiz.round_name(r, self.lang) for r in range(len(self.quiz.rounds))]
+                snap["round_sizes"] = [r.count for r in self.quiz.rounds]
                 snap["devices"] = [self._device_view(d, now) for d in sorted(
                     self.devices.values(), key=lambda d: (d.slot is None, d.slot if d.slot is not None else 0, d.serial))]
                 snap["dismissed"] = [{"serial": f"{k:08X}", "slot": v.get("slot")} for k, v in sorted(self.dismissed.items())]
