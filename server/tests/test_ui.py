@@ -273,8 +273,14 @@ class UiSmoke(unittest.TestCase):
         self.assertEqual(calls, [], "nothing is even fetched while hidden")
         pg.click("#toggle")
         pg.wait_for_selector(".qcard")
-        self.assertEqual(pg.locator(".qcard").count(), len(self.e.quiz.questions))
-        self.assertEqual(pg.locator(".qans li.right").count(), len(self.e.quiz.questions))
+        rounds = self.e.quiz.rounds                                          # one tab per round
+        self.assertEqual(pg.locator(".tab").count(), len(rounds))
+        for i, r in enumerate(rounds):
+            pg.click(f"[data-tab='{i}']")
+            pg.wait_for_function(f"document.querySelector('[data-tab=\"{i}\"]').getAttribute('aria-selected') === 'true'")
+            self.assertEqual(pg.locator(".qcard").count(), r.count)
+            self.assertEqual(pg.locator(".qans li.right").count(), r.count)
+        pg.click("[data-tab='0']")
         self.assertIn("4", pg.inner_text("#p-opts"))                         # supported options shown
         self.assertEqual(self.overflow(pg)[0], 0)
         pg.click("#toggle")                                                  # manual hide
