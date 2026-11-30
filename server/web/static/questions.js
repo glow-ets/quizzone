@@ -18,10 +18,12 @@ function render() {
   const sel = $("lang");
   sel.innerHTML = DATA.languages.map(l => `<option value="${esc(l)}" ${l === DATA.lang ? "selected" : ""}>${esc(l)}</option>`).join("");
   sel.disabled = false;
-  $("list").innerHTML = DATA.questions.map(q => {
+  const multi = new Set(DATA.questions.map(q => q.round)).size > 1;
+  $("list").innerHTML = DATA.questions.map((q, i) => {
+    const head = multi && (i === 0 || DATA.questions[i - 1].round !== q.round) ? `<h2 class="qround">${esc(q.round_name)}</h2>` : "";
     const meta = [q.category, t("q.meta", { s: q.time_s, p: q.points, n: q.penalty })].filter(Boolean).join(" · ");
     const ans = q.answers.map((a, i) => `<li class="${i === q.correct ? "right" : ""}"><span class="key">${LETTERS[i]}</span><span>${esc(a)}</span>${i === q.correct ? `<b class="tick" title="${esc(t("q.correct"))}">✓ ${esc(t("q.correct"))}</b>` : ""}</li>`).join("");
-    return `<article class="qcard ${q.too_many_options ? "toomany" : ""}">
+    return `${head}<article class="qcard ${q.too_many_options ? "toomany" : ""}">
       <div class="qhead"><span class="qnum">${q.index + 1}</span><span class="muted">${esc(meta)}</span>${q.too_many_options ? `<span class="pill bad">${esc(t("q.too_many", { n: DATA.max_options }))}</span>` : ""}</div>
       <h2>${esc(q.text)}</h2><ol class="qans">${ans}</ol>${q.explanation ? `<p class="muted">${esc(q.explanation)}</p>` : ""}</article>`;
   }).join("");

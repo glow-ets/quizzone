@@ -4,6 +4,9 @@
  "screen.progress": "Question {n} of {total}",
  "screen.lobby": "{n} teams connected. Starting soon.",
  "screen.final": "Final ranking",
+ "screen.round_standings": "{round} standings",
+ "screen.progress_word": "Question",
+ "screen.progress_count": "{n} of {total}",
  "ctl.title": "control",
  "ctl.language": "Language",
  "ctl.export": "Download results (CSV)",
@@ -47,9 +50,11 @@
  "phase.open": "Answering",
  "phase.closed": "Time up",
  "phase.reveal": "Answer shown",
+ "phase.round_end": "Round standings",
  "phase.final": "Finished",
  "act.next": "Next question",
  "act.finish": "Show final ranking",
+ "act.round_end": "Show round standings",
  "act.open": "Go!",
  "act.close": "Close now",
  "act.reveal": "Show answer",
@@ -150,5 +155,6 @@
  "cfg.legend_changed": "{n} settings differ from the default (highlighted).",
  "cfg.legend_default": "All settings are at their defaults.",
  "log.config_reset": "Settings restored to their defaults",
- "log.config_reset_teams_kept": "Settings restored; the number of teams is unchanged because devices are assigned beyond the default"
+ "log.config_reset_teams_kept": "Settings restored; the number of teams is unchanged because devices are assigned beyond the default",
+ "log.round_end": "End of round: {round}"
 }

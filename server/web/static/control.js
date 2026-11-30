@@ -18,7 +18,7 @@ function paint(id, html) {
   if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   rendered[id] = html; el.innerHTML = html;
 }
-const PHASE = { lobby: "phase.lobby", ready: "phase.ready", open: "phase.open", closed: "phase.closed", reveal: "phase.reveal", final: "phase.final" };
+const PHASE = { lobby: "phase.lobby", ready: "phase.ready", open: "phase.open", closed: "phase.closed", reveal: "phase.reveal", round_end: "phase.round_end", final: "phase.final" };
 
 function render() {
   const s = S; if (!s) return;
@@ -41,6 +41,7 @@ function render() {
   $("progress").textContent = s.question && !s.question.test ? t("screen.progress", { n: s.cursor + 1, total: s.total }) : t("ctl.total", { total: s.total });
   $("answered").textContent = ["open", "closed"].includes(s.phase) ? t("ctl.answered", { n: s.answered_count, of: s.expected_count }) : "";
   $("qtext").textContent = s.question ? (s.question.test ? t("ctl.test_running") : s.question.text) : "";
+  $("round").textContent = s.rounds && s.rounds.length > 1 && s.round ? s.round.name : "";
   paint("actions", actionsHtml(s));
   $("hint").textContent = s.unsynced && s.unsynced.length && ["lobby", "ready", "reveal"].includes(s.phase) ? t("ctl.unsynced", { teams: s.unsynced.join(", ") }) :
     s.phase === "closed" && !s.settled ? t("ctl.waiting_final") :
@@ -59,22 +60,26 @@ function render() {
 function actionsHtml(s) {
   const B = (id, label, cls = "", dis = false) => `<button class="btn ${cls}" data-act="${id}" ${dis ? "disabled" : ""}>${esc(t(label))}</button>`;
   let h = "";
-  if (s.phase === "lobby" || s.phase === "reveal") h += B("next", s.cursor + 1 >= s.total ? "act.finish" : "act.next", "primary");
+  if (["lobby", "reveal", "round_end"].includes(s.phase))
+    h += B("next", s.round_end_due && s.phase !== "round_end" ? "act.round_end" : s.cursor + 1 >= s.total ? "act.finish" : "act.next", "primary");
   if (s.phase === "ready") h += B("open", "act.open", "primary");
   if (s.phase === "open") h += B("close", "act.close", "primary");
   if (s.phase === "closed") h += B("reveal", "act.reveal", "primary", !s.settled) + (!s.settled ? B("reveal_force", "act.force") : "");
   if (["ready", "open", "closed"].includes(s.phase)) h += B("skip", "act.skip");
   if (["open", "closed", "reveal"].includes(s.phase) && !(s.question && s.question.test)) h += B("redo", "act.redo");
-  if (["lobby", "reveal", "final"].includes(s.phase)) h += `<label class="muted">${esc(t("act.goto"))} <input class="n" type="number" id="goto" min="1" max="${s.total}" value="${Math.min(s.total, s.cursor + 2)}"></label><button class="btn" data-act="goto">${esc(t("act.go"))}</button>`;
+  if (["lobby", "reveal", "round_end", "final"].includes(s.phase)) h += `<label class="muted">${esc(t("act.goto"))} <input class="n" type="number" id="goto" min="1" max="${s.total}" value="${Math.min(s.total, s.cursor + 2)}"></label><button class="btn" data-act="goto">${esc(t("act.go"))}</button>`;
   return h;
 }
 function teamsHtml(s) {
+  // points: total (bold), then one column per round when the quiz has more than one
+  const multi = (s.rounds || []).length > 1;
+  const rhead = multi ? s.rounds.map((n, r) => `<th class="num rpt ${r === s.round.index ? "cur" : ""}" title="${esc(n)}">${esc(n)}</th>`).join("") : "";
   const rows = s.teams.map(tm => `<tr><td>${tm.slot + 1}</td>
     <td><input type="text" class="name" data-name="${tm.slot}" value="${esc(tm.name || "")}" placeholder="${esc(t("team.default", { n: tm.slot + 1 }))}" maxlength="40" aria-label="${esc(t("ctl.team_name"))}"></td>
-    <td class="num"><b>${tm.score}</b></td>
-    <td><button class="btn" data-adj="${tm.slot}:50">+50</button> <button class="btn" data-adj="${tm.slot}:-50">−50</button></td>
+    <td class="num"><b>${tm.score}</b></td>${multi ? tm.round_scores.map((p, r) => `<td class="num rpt ${r === s.round.index ? "cur" : ""}">${p}</td>`).join("") : ""}
+    <td class="adj"><button class="btn" data-adj="${tm.slot}:50">+50</button> <button class="btn" data-adj="${tm.slot}:-50">−50</button></td>
     <td><span class="pill ${tm.online ? "ok" : ""}">${esc(tm.online ? t("ctl.online") : (tm.serial ? t("ctl.offline") : t("ctl.free")))}</span> ${tm.answered ? "●" : ""}</td></tr>`).join("");
-  return `<table><thead><tr><th>#</th><th>${esc(t("ctl.team_name"))}</th><th>${esc(t("ctl.score"))}</th><th>${esc(t("ctl.adjust"))}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table><thead><tr><th>#</th><th>${esc(t("ctl.team_name"))}</th><th class="num">${esc(t("ctl.score"))}</th>${rhead}<th>${esc(t("ctl.adjust"))}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function devicesHtml(s) {
   if (!s.devices.length) return `<p class="muted">${esc(t("ctl.no_devices"))}</p>`;

@@ -58,8 +58,14 @@ button, input, select { font: inherit; color: inherit; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 2vmin; color: var(--muted); }
 .top .brand { display: flex; align-items: center; gap: 2.4vmin; min-width: 0; }
 .top .brand img { height: 7vmin; width: auto; }
-.top .title { font-weight: 700; color: var(--ink); font-size: 3vmin; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top .badge { font-variant-numeric: tabular-nums; font-weight: 500; font-size: 3vmin; color: var(--ink); }
+/* one line while it fits; screen.js adds .stacked otherwise: title above, round/series below, no dot */
+.top .title { font-weight: 700; color: var(--ink); font-size: 3vmin; letter-spacing: .01em; white-space: nowrap; overflow: hidden; min-width: 0; line-height: 1.15; }
+.top .title.stacked { white-space: normal; }
+.top .title.stacked .t1, .top .title.stacked .t2 { display: block; }
+.top .title.stacked .sep { display: none; }
+/* "Domanda 1 di 8": if it has to wrap, it wraps as "Domanda / 1 di 8" */
+.top .badge { font-variant-numeric: tabular-nums; font-weight: 500; font-size: 3vmin; color: var(--ink); text-align: right; line-height: 1.15; }
+.top .badge span { white-space: nowrap; display: inline-block; }
 .net { padding: .3em .8em; border-radius: 99px; background: var(--bad); color: #fff; font-weight: 700; }
 
 .stage { display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 3vmin; min-height: 0; }
@@ -168,6 +174,11 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { color: var(--muted); font-weight: 700; font-size: 13px; }
 td.num { font-variant-numeric: tabular-nums; text-align: right; }
+th.num { text-align: right; }
+td.adj { white-space: nowrap; }
+/* per-round points next to the total: lighter, the current round underlined */
+.rpt { color: var(--muted); max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+th.rpt.cur, td.rpt.cur { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 td.warn, .num.warn { color: var(--warn-text); font-weight: 700; }
 input[type=text], input[type=number], select { background: var(--bg); border: 2px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
 input.name { width: 150px; }
@@ -194,6 +205,7 @@ label.row input[type=checkbox] { flex: none; width: 18px; height: 18px; accent-c
 .qcard { background: var(--bg); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
 .qcard.toomany { border-color: var(--bad); border-width: 3px; }
 .qcard h2 { margin: 6px 0 8px; font-size: 18px; }
+.qround { margin: 14px 0 0; font-size: 20px; }
 .qhead { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .qnum { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: var(--glow); color: var(--on-glow); font-weight: 700; }
 .qans { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

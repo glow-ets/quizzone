@@ -18,7 +18,7 @@ function lampsHtml(s) {
     let d = "";
     if (r && r.correct !== null) { cls += r.correct ? " up" : " down"; d = (r.delta > 0 ? "+" : "") + r.delta; }
     else if (r) cls += " lamp-none";
-    return `<div class="${cls}"><div class="dot"></div><div class="nm">${esc(teamName(tm))}</div><div class="sc" data-d="${esc(d)}">${tm.score}</div></div>`;
+    return `<div class="${cls}"><div class="dot"></div><div class="nm">${esc(teamName(tm))}</div><div class="sc" data-d="${esc(d)}">${tm.round_score}</div></div>`;
   }).join("");
 }
 /* ---- final scoreboard ---- */
@@ -87,7 +87,7 @@ function sceneSvg() {
     ${star(1460, 90, 44, "#ffd54a")}${star(1530, 170, 28, "var(--b)")}${star(1390, 190, 22, "var(--a)")}${star(560, 46, 24, "#ffd54a")}${star(850, 36, 18, "var(--b)")}${star(60, 80, 26, "var(--a)")}
   </svg>`;
 }
-function finalHtml(s) {
+function finalHtml(s, title, party = true) {
   const rows = [...s.podium].sort((a, b) => a.rank - b.rank || a.slot - b.slot);
   const maxRank = Math.max(1, ...rows.map(r => r.rank));
   const top = rows.filter(r => r.rank <= 3);
@@ -107,27 +107,38 @@ function finalHtml(s) {
     const n = base + (c < extra ? 1 : 0), part = rest.slice(at, at + n); at += n;
     return `<div class="pcol">${part.map(row).join("")}</div>`;
   }).join("");
-  return `${confettiHtml()}
-    <div class="ftitle"><span>${esc(t("screen.final"))}</span></div>
+  return `${party ? confettiHtml() : ""}
+    <div class="ftitle"><span>${esc(title)}</span></div>
     ${heroes.length ? `<div class="heroes ${classic ? "classic" : ""}">${ordered.map(hero).join("")}</div>` : ""}
     ${rest.length ? `<div class="podium" style="--cols:${cols}">${columns}</div>` : ""}
     <div class="scene" aria-hidden="true">${sceneSvg()}</div>`;
 }
+/* Top bar: "title · subtitle" on one line while it fits, otherwise the two parts stacked (no dot, no "..."). */
+function fitTitle() {
+  const el = $("ttl");
+  el.classList.remove("stacked");
+  if (el.querySelector(".t2") && el.scrollWidth > el.clientWidth + 1) el.classList.add("stacked");
+}
+let lastTitle = "";
 function render() {
   if (!S) return;
-  $("ttl").textContent = S.title + (S.series ? " · " + S.series : "");
-  $("prog").textContent = S.question && !S.question.test ? t("screen.progress", { n: S.cursor + 1, total: S.total }) : "";
+  // during a question the round is named; on the lobby and the standings, the whole night (series)
+  const sub = S.question && S.round && S.round.name ? S.round.name : S.series;
+  const title = `<span class="t1">${esc(S.title)}</span>` + (sub ? `<span class="sep"> · </span><span class="t2">${esc(sub)}</span>` : "");
+  if (title !== lastTitle) { lastTitle = title; $("ttl").innerHTML = title; $("ttl").setAttribute("aria-label", S.title + (sub ? " · " + sub : "")); }
+  $("prog").innerHTML = S.question && !S.question.test ? `<span>${esc(t("screen.progress_word"))}</span> <span>${esc(t("screen.progress_count", { n: S.cursor + 1, total: S.total }))}</span>` : "";
+  fitTitle();
   $("net").classList.toggle("hidden", S.link_ok && connected);
   const nT = S.teams.length, lampRows = nT <= 8 ? 1 : 2;
   $("lamps").style.setProperty("--cols", Math.max(1, Math.ceil(nT / lampRows)));      // 15 teams: 8 + 7, all boxes the same width
-  $("lamps").innerHTML = S.phase === "final" ? "" : lampsHtml(S);
+  $("lamps").innerHTML = S.phase === "final" || S.phase === "round_end" ? "" : lampsHtml(S);
   const q = S.question, st = $("stage");
-  $("root").classList.toggle("is-lobby", S.phase === "lobby" || (!q && S.phase !== "final"));
+  $("root").classList.toggle("is-lobby", S.phase === "lobby" || (!q && S.phase !== "final" && S.phase !== "round_end"));
   // Structure changes only when the phase/question changes; timers update separately.
   const key = [S.phase, q && q.id, S.reveal ? 1 : 0, S.lang].join("|");
   if (key === lastKey) { updateLive(); return; }
   lastKey = key;
-  if (S.phase === "lobby" || (!q && S.phase !== "final")) {
+  if (S.phase === "lobby" || (!q && S.phase !== "final" && S.phase !== "round_end")) {
     st.className = "stage center";
     const word = S.series || S.title;
     const letters = [...word].map((ch, i) => ch === " " ? `<i class="sp"></i>` : `<span style="--i:${i}">${esc(ch)}</span>`).join("");
@@ -138,7 +149,12 @@ function render() {
   }
   if (S.phase === "final") {
     st.className = "stage final";
-    st.innerHTML = finalHtml(S);
+    st.innerHTML = finalHtml(S, t("screen.final"));
+    return;
+  }
+  if (S.phase === "round_end") {                  // like the final, but for this round's points and without confetti
+    st.className = "stage final round-end";
+    st.innerHTML = finalHtml(S, t("screen.round_standings", { round: S.round.name }), false);
     return;
   }
   const reveal = S.phase === "reveal";
@@ -176,4 +192,6 @@ function frame() { updateLive(); requestAnimationFrame(frame); }
     S = s; render();
   }, up => { connected = up; render(); });
   requestAnimationFrame(frame);
+  addEventListener("resize", fitTitle);
+  document.fonts && document.fonts.ready.then(fitTitle);         // the web font changes the width of the title
 })();

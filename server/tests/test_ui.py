@@ -92,12 +92,19 @@ class UiSmoke(unittest.TestCase):
         ctl.select_option("#lang", "it")
 
         # finish the quiz quickly and check the final page
-        for _ in range(len(self.e.quiz.questions) + 2):
+        saw_round_end = False
+        for _ in range(len(self.e.quiz.questions) + len(self.e.quiz.rounds) + 2):
             with self.e.lock:
                 ph = self.e.phase
             if ph == "final":
                 break
-            if ph in ("lobby", "reveal"):
+            if ph == "round_end" and not saw_round_end:      # round standings: like the final, with the round's name
+                saw_round_end = True
+                scr.wait_for_selector(".stage.round-end .ftitle")
+                self.assertIn(self.e.quiz.round_name(self.e.quiz.round_of(self.e.cursor), "it"), scr.inner_text(".ftitle"))
+                self.assertEqual(scr.locator(".lamp").count(), 0)
+                self.assertEqual(self.overflow(scr), [0, 0])
+            if ph in ("lobby", "reveal", "round_end"):
                 self.e.cmd_next()
             elif ph == "open":
                 self.e.cmd_close()
@@ -109,6 +116,7 @@ class UiSmoke(unittest.TestCase):
             if self.e.phase == "closed":
                 self.e.cmd_reveal(force=True)
         self.assertEqual(self.e.phase, "final")
+        self.assertTrue(saw_round_end)
         scr.wait_for_selector(".podium")
         self.assertEqual(scr.locator(".lamp").count(), 0)
         self.assertEqual(self.overflow(scr), [0, 0])
@@ -139,6 +147,33 @@ class UiSmoke(unittest.TestCase):
             self.assertEqual(scr.evaluate("document.querySelector('.wordart').scrollWidth <= innerWidth"), True, f"{w}x{h}")
             self.assertEqual(self.overflow(scr), [0, 0], f"{w}x{h}")
             scr.close()
+
+    def test_top_bar_stacks_a_long_name_and_wraps_the_progress_nicely(self):
+        e = self.e
+        e.cmd_reset_game(confirm=True)
+        saved = e.quiz.rounds[0].name
+        long = "Un nome di round davvero molto lungo per lo schermo 4:3"
+        try:
+            e.cmd_next()
+            for w, h, name, stacked in ((1920, 1080, "Corto", False), (1024, 768, long, True)):
+                e.quiz.rounds[0].name = {"it": name}
+                scr, errs = self.page(w, h, "/")
+                scr.wait_for_selector(".qtext")
+                scr.wait_for_function(f"document.querySelector('#ttl .t2').innerText === {name!r}")
+                ttl = scr.evaluate("""(() => { const el = document.getElementById('ttl');
+                    return [el.classList.contains('stacked'), el.scrollWidth <= el.clientWidth + 1,
+                            el.querySelector('.t1').getBoundingClientRect().top, el.querySelector('.t2').getBoundingClientRect().top]; })()""")
+                self.assertEqual(ttl[0], stacked, f"{w}x{h}")
+                self.assertTrue(ttl[1], f"{w}x{h}: title cut")
+                self.assertEqual(ttl[2] < ttl[3], stacked, f"{w}x{h}: round name below the title only when stacked")
+                spans = scr.eval_on_selector_all("#prog span", "els => els.map(e => [e.innerText, e.getClientRects().length])")
+                self.assertEqual([x[1] for x in spans], [1, 1], "'Domanda' and '1 di 8' never broken inside")
+                self.assertEqual(self.overflow(scr), [0, 0], f"{w}x{h}")
+                self.assertEqual(errs, [])
+                scr.close()
+        finally:
+            e.quiz.rounds[0].name = saved
+            e.cmd_reset_game(confirm=True)
 
     def test_team_lamps_use_two_balanced_rows_of_equal_boxes(self):
         self.e.cmd_reset_game(confirm=True)                   # earlier tests may have left the game on the final screen

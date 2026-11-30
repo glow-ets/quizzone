@@ -44,7 +44,8 @@ def cmd_validate(a) -> int:
     if ok is None:
         return 1
     quiz, options = ok
-    print(f"OK: {len(quiz.questions)} domande, lingue: {', '.join(quiz.languages)}, opzioni supportate: {options}")
+    rounds = ", ".join(f"{quiz.round_name(i, 'it')} ({r.count})" for i, r in enumerate(quiz.rounds))
+    print(f"OK: {len(quiz.questions)} domande, round: {rounds}, lingue: {', '.join(quiz.languages)}, opzioni supportate: {options}")
     return 0
 
 
