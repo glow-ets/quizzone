@@ -15,7 +15,7 @@
   --bg-2: #fff9f9;            /* panels (the site's pale pink) */
   --bg-3: #ffe9ee;            /* chips, tracks */
   --line: #d9b3be;            /* outlines: visible on a projector */
-  --col-hl: #fff1c2;          /* control panel: tint of the column being played */
+  --col-hl: #f8ecff;          /* control panel: tint of the column being played */
   --ink: #181818;
   --muted: #5a4f54;           /* secondary text, still 7:1 on white */
   --glow: #e01c56;            /* brand pink (a hair deeper than the site's #e61f5a so white text on it passes AA) */
