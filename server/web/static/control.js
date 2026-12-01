@@ -18,7 +18,7 @@ function paint(id, html) {
   if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   rendered[id] = html; el.innerHTML = html;
 }
-const PHASE = { lobby: "phase.lobby", ready: "phase.ready", open: "phase.open", closed: "phase.closed", reveal: "phase.reveal", round_end: "phase.round_end", final: "phase.final" };
+const PHASE = { lobby: "phase.lobby", ready: "phase.ready", open: "phase.open", closed: "phase.closed", reveal: "phase.reveal", round_intro: "phase.round_intro", round_end: "phase.round_end", suspense: "phase.suspense", final: "phase.final" };
 
 function render() {
   const s = S; if (!s) return;
@@ -38,10 +38,14 @@ function render() {
   if (document.activeElement !== sel) sel.value = s.lang;
 
   $("p-phase").textContent = t(PHASE[s.phase]);
-  $("progress").textContent = s.question && !s.question.test ? t("screen.progress", { n: s.cursor + 1, total: s.total }) : t("ctl.total", { total: s.total });
+  const multi = (s.rounds || []).length > 1, live = s.question && !s.question.test;
+  // "Prima manche 3/4 (tot 7/8)": question within the round, then within the whole night
+  $("progress").textContent = !live ? t("ctl.total", { total: s.total }) : multi
+    ? t("ctl.progress_round", { round: s.round.name, n: s.cursor - s.round.first + 1, of: s.round.size, i: s.cursor + 1, total: s.total })
+    : t("screen.progress", { n: s.cursor + 1, total: s.total });
   $("answered").textContent = ["open", "closed"].includes(s.phase) ? t("ctl.answered", { n: s.answered_count, of: s.expected_count }) : "";
   $("qtext").textContent = s.question ? (s.question.test ? t("ctl.test_running") : s.question.text) : "";
-  $("round").textContent = s.rounds && s.rounds.length > 1 && s.round ? s.round.name : "";
+  $("round").textContent = multi && !live && !["final", "suspense"].includes(s.phase) ? s.round.name : "";
   paint("actions", actionsHtml(s));
   $("hint").textContent = s.unsynced && s.unsynced.length && ["lobby", "ready", "reveal"].includes(s.phase) ? t("ctl.unsynced", { teams: s.unsynced.join(", ") }) :
     s.phase === "closed" && !s.settled ? t("ctl.waiting_final") :
@@ -57,34 +61,35 @@ function render() {
   paint("report", reportHtml(s));
   paint("log", s.log.slice().reverse().map(l => `<div class="${l.l === "warn" ? "warn" : ""}">${new Date(l.t * 1000).toLocaleTimeString()} ${esc(t(l.k, l.a))}</div>`).join(""));
 }
+const NEXT_LABEL = { question: "act.next", round_intro: "act.round_intro", round_end: "act.round_end", suspense: "act.suspense", final: "act.finish" };
 function actionsHtml(s) {
   const B = (id, label, cls = "", dis = false) => `<button class="btn ${cls}" data-act="${id}" ${dis ? "disabled" : ""}>${esc(t(label))}</button>`;
   let h = "";
-  if (["lobby", "reveal", "round_end"].includes(s.phase))
-    h += B("next", s.round_end_due && s.phase !== "round_end" ? "act.round_end" : s.cursor + 1 >= s.total ? "act.finish" : "act.next", "primary");
+  if (s.next_step) h += B("next", NEXT_LABEL[s.next_step] || "act.next", "primary");
   if (s.phase === "ready") h += B("open", "act.open", "primary");
   if (s.phase === "open") h += B("close", "act.close", "primary");
   if (s.phase === "closed") h += B("reveal", "act.reveal", "primary", !s.settled) + (!s.settled ? B("reveal_force", "act.force") : "");
   if (["ready", "open", "closed"].includes(s.phase)) h += B("skip", "act.skip");
   if (["open", "closed", "reveal"].includes(s.phase) && !(s.question && s.question.test)) h += B("redo", "act.redo");
-  if (["lobby", "reveal", "round_end", "final"].includes(s.phase)) h += `<label class="muted">${esc(t("act.goto"))} <input class="n" type="number" id="goto" min="1" max="${s.total}" value="${Math.min(s.total, s.cursor + 2)}"></label><button class="btn" data-act="goto">${esc(t("act.go"))}</button>`;
+  if (["lobby", "reveal", "round_intro", "round_end", "suspense", "final"].includes(s.phase)) h += `<label class="muted">${esc(t("act.goto"))} <input class="n" type="number" id="goto" min="1" max="${s.total}" value="${Math.min(s.total, s.cursor + 2)}"></label><button class="btn" data-act="goto">${esc(t("act.go"))}</button>`;
   return h;
 }
 function teamsHtml(s) {
   // points: total (bold), then one column per round when the quiz has more than one
   const multi = (s.rounds || []).length > 1;
   // round names slanted, so a long name does not widen its column; below them, how many questions each round has
-  const cur = r => r === s.round.index ? "cur" : "";
+  // the round being played has a tinted column; on the final screen the total is tinted instead
+  const fin = s.phase === "final", cur = r => r === s.round.index && !fin ? "cur" : "";
   const rhead = multi ? s.rounds.map((n, r) => `<th class="rot rpt ${cur(r)}" title="${esc(n)}"><div><span>${esc(n)}</span></div></th>`).join("") : "";
   const rsub = multi ? (s.round_sizes || []).map((n, r) => `<th class="num rpt sub ${cur(r)}">${esc(t("ctl.round_questions", { n }))}</th>`).join("") : "";
   const longest = multi ? Math.min(16, Math.max(...s.rounds.map(n => [...n].length))) : 0;
   const two = multi ? ` rowspan="2"` : "";
   const rows = s.teams.map(tm => `<tr><td>${tm.slot + 1}</td>
     <td><input type="text" class="name" data-name="${tm.slot}" value="${esc(tm.name || "")}" placeholder="${esc(t("team.default", { n: tm.slot + 1 }))}" maxlength="40" aria-label="${esc(t("ctl.team_name"))}"></td>
-    <td class="num"><b>${tm.score}</b></td>${multi ? tm.round_scores.map((p, r) => `<td class="num rpt ${r === s.round.index ? "cur" : ""}">${p}</td>`).join("") : ""}
+    <td class="num tot ${fin ? "cur" : ""}"><b>${tm.score}</b></td>${multi ? tm.round_scores.map((p, r) => `<td class="num rpt ${cur(r)}">${p}</td>`).join("") : ""}
     <td class="adj"><button class="btn" data-adj="${tm.slot}:50">+50</button> <button class="btn" data-adj="${tm.slot}:-50">−50</button></td>
     <td><span class="pill ${tm.online ? "ok" : ""}">${esc(tm.online ? t("ctl.online") : (tm.serial ? t("ctl.offline") : t("ctl.free")))}</span> ${tm.answered ? "●" : ""}</td></tr>`).join("");
-  return `<table class="teams" style="--rh:${(longest * 0.4 + 1).toFixed(1)}em"><thead><tr><th${two}>#</th><th${two}>${esc(t("ctl.team_name"))}</th><th class="num"${two}>${esc(t("ctl.score"))}</th>${rhead}<th${two}>${esc(t("ctl.adjust"))}</th><th${two}></th></tr>${multi ? `<tr>${rsub}</tr>` : ""}</thead><tbody>${rows}</tbody></table>`;
+  return `<table class="teams" style="--rh:${(longest * 0.5 + 1.5).toFixed(1)}em"><thead><tr><th${two}>#</th><th${two}>${esc(t("ctl.team_name"))}</th><th class="num tot ${fin ? "cur" : ""}"${two}>${esc(t("ctl.score"))}</th>${rhead}<th${two}>${esc(t("ctl.adjust"))}</th><th${two}></th></tr>${multi ? `<tr>${rsub}</tr>` : ""}</thead><tbody>${rows}</tbody></table>`;
 }
 function devicesHtml(s) {
   if (!s.devices.length) return `<p class="muted">${esc(t("ctl.no_devices"))}</p>`;

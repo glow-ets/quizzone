@@ -62,7 +62,7 @@ class ContentRounds(unittest.TestCase):
 
 class RoundFlow(unittest.TestCase):
     def setUp(self):
-        self.e, self.clock, *_ = make_engine(3)
+        self.e, self.clock, *_ = make_engine(3, rounds=True)
         bring_online(self.e, self.clock, 3)
         self.e.cmd_config(settle_max_ms=500)
         self.r0 = self.e.quiz.rounds[0]
@@ -70,6 +70,8 @@ class RoundFlow(unittest.TestCase):
     def play(self, slot_right=0, slot_wrong=None):
         e = self.e
         q = e.quiz.questions[e.cursor + 1]
+        if e._next_step() == E.ROUND_INTRO:               # a round starts with its intro screen
+            e.cmd_next()
         answers = {slot_right: (q.correct + 1, 0)}
         if slot_wrong is not None:
             answers[slot_wrong] = ((q.correct + 1) % q.n_answers + 1, 0)
@@ -92,7 +94,10 @@ class RoundFlow(unittest.TestCase):
         self.assertEqual(snap["round"]["index"], 0)
         self.assertIsNone(snap["question"])
         self.assertTrue(snap["podium"])
-        e.cmd_next()                                       # on to the first question of the next round
+        e.cmd_next()                                       # the next round's intro
+        self.assertEqual(e.phase, E.ROUND_INTRO)
+        self.assertEqual(e.snapshot("screen")["round"]["index"], 1)
+        e.cmd_next()                                       # its first question
         self.assertEqual(e.phase, E.OPEN)
         self.assertEqual(e.cursor, self.r0.count)
         self.assertEqual(e.snapshot("screen")["round"]["index"], 1)
@@ -108,7 +113,7 @@ class RoundFlow(unittest.TestCase):
         podium = {t["slot"]: t for t in e.snapshot("screen")["podium"]}
         self.assertEqual(podium[0]["score"], first[0]["score"])
         self.assertEqual(podium[0]["rank"], 1)
-        e.cmd_next()                                       # round 2, question 1: nobody has made points yet
+        e.cmd_next(); e.cmd_next()                         # round 2 intro, question 1: nobody has made points yet
         teams = {t["slot"]: t for t in e.snapshot("screen")["teams"]}
         self.assertEqual(teams[0]["round_score"], 0)
         self.assertEqual(teams[0]["score"], first[0]["score"])
@@ -130,6 +135,8 @@ class RoundFlow(unittest.TestCase):
         podium = {t["slot"]: t for t in e.snapshot("screen")["podium"]}
         self.assertEqual(podium[1]["rank"], 1)
         e.cmd_next()
+        self.assertEqual(e.phase, E.SUSPENSE)
+        e.cmd_next()
         self.assertEqual(e.phase, E.FINAL)
         final = {t["slot"]: t for t in e.snapshot("screen")["podium"]}
         self.assertEqual(final[0]["score"], e.scores[0])   # the final keeps the totals
@@ -149,10 +156,12 @@ class RoundFlow(unittest.TestCase):
         self.assertFalse(e.round_end_due)
         self.assertEqual(e.phase, E.OPEN)
 
-    def test_goto_the_next_round_skips_the_standings(self):
+    def test_goto_the_next_round_skips_the_standings_but_not_the_intro(self):
         e = self.e
         self.play_round()
         e.cmd_goto(index=self.r0.count)
+        e.cmd_next()
+        self.assertEqual(e.phase, E.ROUND_INTRO)
         e.cmd_next()
         self.assertEqual(e.phase, E.OPEN)
         self.assertEqual(e.cursor, self.r0.count)
@@ -168,21 +177,67 @@ class RoundFlow(unittest.TestCase):
     def test_round_standings_survive_a_restart(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "state.json")
-            e, clock, *_ = make_engine(3, path)
+            e, clock, *_ = make_engine(3, path, rounds=True)
             bring_online(e, clock, 3)
             e.cmd_config(settle_max_ms=500)
+            e.cmd_next()                                   # first round's intro
             for _ in range(self.r0.count):
                 run_question(e, clock, {0: (e.quiz.questions[e.cursor + 1].correct + 1, 0)}); e.cmd_reveal()
-            e2, *_ = make_engine(3, path)
+            e2, *_ = make_engine(3, path, rounds=True)
             self.assertTrue(e2.round_end_due)
             e2.cmd_next()
             self.assertEqual(e2.phase, E.ROUND_END)
-            e3, *_ = make_engine(3, path)
+            e3, *_ = make_engine(3, path, rounds=True)
             self.assertEqual(e3.phase, E.ROUND_END)
             with self.assertRaises(E.CommandError):
                 e3.cmd_redo()
             e3.cmd_next()
-            self.assertEqual(e3.cursor, self.r0.count)
+            self.assertEqual(e3.phase, E.ROUND_INTRO)
+            e4, *_ = make_engine(3, path, rounds=True)
+            self.assertEqual(e4.phase, E.ROUND_INTRO)
+            self.assertEqual(e4.snapshot("screen")["round"]["index"], 1)
+            e4.cmd_next()
+            self.assertEqual(e4.cursor, self.r0.count)
+
+    def test_each_round_starts_with_its_intro(self):
+        e = self.e
+        e.cmd_next()                                       # from the lobby: the first round's intro, no question yet
+        self.assertEqual(e.phase, E.ROUND_INTRO)
+        snap = e.snapshot("control")
+        self.assertIsNone(snap["question"])
+        self.assertEqual((snap["round"]["index"], snap["round"]["first"], snap["round"]["size"]), (0, 0, self.r0.count))
+        self.assertEqual(snap["next_step"], "question")
+        for cmd in (e.cmd_skip, e.cmd_redo):
+            with self.assertRaises(E.CommandError):
+                cmd()
+        e.cmd_adjust(slot=0, delta=10)                     # a correction on the intro counts for that round
+        self.assertEqual(e.round_scores()[0][0], 10)
+        e.cmd_next()
+        self.assertEqual((e.phase, e.cursor), (E.OPEN, 0))
+
+    def test_round_position_for_the_progress(self):
+        e = self.e
+        self.play_round()
+        e.cmd_next(); e.cmd_next(); e.cmd_next()           # standings, intro, round 2 question 1
+        r = e.snapshot("screen")["round"]
+        self.assertEqual((e.cursor - r["first"] + 1, r["size"]), (1, e.quiz.rounds[1].count))
+
+    def test_next_step_names_what_the_button_does(self):
+        e = self.e
+        steps = []
+        while e.phase != E.FINAL:
+            snap = e.snapshot("control")
+            if snap["next_step"] is None:                  # a question is on: close it and show the answer
+                if e.phase == E.OPEN:
+                    e.cmd_close()
+                self.clock.adv(1); e.tick()
+                e.cmd_reveal(force=True)
+                continue
+            steps.append(snap["next_step"])
+            e.cmd_next()
+        n0, n1 = (r.count for r in e.quiz.rounds)
+        self.assertEqual(steps, ["round_intro"] + ["question"] * n0 + ["round_end", "round_intro"] + ["question"] * n1
+                         + ["round_end", "suspense", "final"])
 
     def test_csv_has_rounds(self):
         e = self.e

@@ -13,8 +13,8 @@
  "rounds": [
   {
    "name": {
-    "it": "Riscaldamento",
-    "en": "Warm-up"
+    "it": "Prima manche",
+    "en": "First round"
    },
    "questions": [
     {
@@ -56,8 +56,8 @@
   },
   {
    "name": {
-    "it": "Gran finale",
-    "en": "Grand finale"
+    "it": "Seconda manche",
+    "en": "Second round"
    },
    "questions": [
     {

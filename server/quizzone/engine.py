@@ -29,10 +29,15 @@ from . import protocol as P
 from .content import DEFAULT_MAX_OPTIONS, Question, Quiz
 from .store import Store
 
-LOBBY, READY, OPEN, CLOSED, REVEAL, ROUND_END, FINAL = (
-    "lobby", "ready", "open", "closed", "reveal", "round_end", "final")
+LOBBY, READY, OPEN, CLOSED, REVEAL, ROUND_INTRO, ROUND_END, SUSPENSE, FINAL = (
+    "lobby", "ready", "open", "closed", "reveal", "round_intro", "round_end", "suspense", "final")
 BEACON_PHASE = {LOBBY: P.PH_IDLE, READY: P.PH_IDLE, OPEN: P.PH_OPEN, CLOSED: P.PH_CLOSED,
-                REVEAL: P.PH_REVEAL, ROUND_END: P.PH_IDLE, FINAL: P.PH_IDLE}
+                REVEAL: P.PH_REVEAL, ROUND_INTRO: P.PH_IDLE, ROUND_END: P.PH_IDLE, SUSPENSE: P.PH_IDLE,
+                FINAL: P.PH_IDLE}
+# Screens between questions, with no question on: "next" moves on from each of them.
+#   round_intro  before the first question of a round (quizzes with more than one round)
+#   round_end    after the last question of a round: that round's standings
+#   suspense     just before the final standings
 
 STATE_EVERY_S = 0.25          # re-send the full state line to the base this often
 ASSIGN_MIN_GAP_S = 0.5        # per device
@@ -407,16 +412,32 @@ class Engine:
             self.round_end_due = True
 
     def _current_round(self) -> int:
-        return self.quiz.round_of(self.cursor)
+        """The round being played; on a round's intro screen, the round about to start."""
+        return self.quiz.round_of(self.cursor + 1 if self.phase == ROUND_INTRO else self.cursor)
 
-    def _enter_round_end(self, now: float):
-        self.phase = ROUND_END
+    def _between(self, now: float, phase: str, log_key: str):
+        self.phase = phase
         self.q = None
-        self.round_end_due = False
         self.answers, self.reveal = {}, None
         self._state_dirty = True
-        self._log("log.round_end", round=self.quiz.round_name(self._current_round(), self.lang))
+        self._log(log_key, round=self.quiz.round_name(self._current_round(), self.lang))
         self._persist(now)
+
+    def _enter_round_end(self, now: float):
+        self.round_end_due = False
+        self._between(now, ROUND_END, "log.round_end")
+
+    def _next_step(self) -> str:
+        """What "next" does from here: round_end, suspense, final, round_intro or question."""
+        if self.round_end_due and self.phase != ROUND_END:
+            return ROUND_END
+        nxt = self.cursor + 1
+        if nxt >= len(self.quiz.questions):
+            return FINAL if self.phase == SUSPENSE else SUSPENSE
+        if (len(self.quiz.rounds) > 1 and self.phase != ROUND_INTRO
+                and nxt == self.quiz.rounds[self.quiz.questions[nxt].round].first):
+            return ROUND_INTRO
+        return "question"
 
     def _enter_final(self, now: float):
         self.phase = FINAL
@@ -432,12 +453,20 @@ class Engine:
                 raise CommandError("err.question_running")
             if self.phase == FINAL:
                 raise CommandError("err.already_final")
-            if self.round_end_due and self.phase != ROUND_END:
+            step = self._next_step()
+            if step == ROUND_END:
                 self._enter_round_end(now)
                 return
             self.round_end_due = False
-            if self.cursor + 1 >= len(self.quiz.questions):
+            if step == SUSPENSE:
+                self._between(now, SUSPENSE, "log.suspense")
+                return
+            if step == FINAL:
                 self._enter_final(now)
+                return
+            if step == ROUND_INTRO:
+                self.phase = ROUND_INTRO           # _current_round() now names the round about to start
+                self._between(now, ROUND_INTRO, "log.round_intro")
                 return
             self.cursor += 1
             self.q = self.quiz.questions[self.cursor]
@@ -516,7 +545,7 @@ class Engine:
     def cmd_skip(self, **_):
         """Abandon the current question without scoring and move on."""
         with self.lock:
-            if self.phase in (LOBBY, ROUND_END, FINAL):
+            if self.phase in (LOBBY, ROUND_INTRO, ROUND_END, SUSPENSE, FINAL):
                 raise CommandError("err.nothing_to_skip")
             now = self.clock()
             if self.phase == REVEAL:
@@ -534,7 +563,7 @@ class Engine:
     def cmd_redo(self, **_):
         """Run the current question again (reverting its score if already revealed)."""
         with self.lock:
-            if self.q is None or self.phase in (LOBBY, ROUND_END, FINAL) or self.test:
+            if self.q is None or self.phase in (LOBBY, ROUND_INTRO, ROUND_END, SUSPENSE, FINAL) or self.test:
                 raise CommandError("err.nothing_to_redo")
             now = self.clock()
             if self.phase == REVEAL and self.history:
@@ -968,7 +997,10 @@ class Engine:
                 "title": self.quiz.localized_title(self.lang), "series": self.quiz.series,
                 "phase": self.phase, "cursor": self.cursor, "total": len(self.quiz.questions),
                 "round": {"index": cur_round, "name": self.quiz.round_name(cur_round, self.lang),
-                          "count": len(self.quiz.rounds)},
+                          "count": len(self.quiz.rounds),
+                          "first": self.quiz.rounds[cur_round].first if self.quiz.rounds else 0,
+                          "size": self.quiz.rounds[cur_round].count if self.quiz.rounds else 0},
+                "next_step": self._next_step() if self.phase in (LOBBY, REVEAL, ROUND_INTRO, ROUND_END, SUSPENSE) else None,
                 "round_end_due": self.round_end_due,
                 "teams": teams, "question": q, "timer": timer,
                 "answered_count": len(self.answers),

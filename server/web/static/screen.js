@@ -120,31 +120,57 @@ function fitTitle() {
   if (el.querySelector(".t2") && el.scrollWidth > el.clientWidth + 1) el.classList.add("stacked");
 }
 let lastTitle = "";
+/* Just before the final ranking: a shaking trophy hiding a question mark, question marks floating all around. */
+function suspenseHtml() {
+  const COLORS = ["--a", "--b", "--c", "--d", "--e", "--glow"];
+  let marks = "";
+  for (let i = 0; i < 22; i++) {                     // fixed pseudo-random layout: no flicker between repaints
+    // at the left and right edges only, so nothing covers the trophy and the words in the middle
+    const x = (i % 2 ? 80 : 1) + (i * 41 + 7) % 15, y = (i * 29 + 13) % 86, size = 5 + (i * 7) % 5 * 2.2, dur = 3 + (i * 13) % 5 * .6;
+    marks += `<i style="left:${x}%;top:${y}%;font-size:${size}vmin;color:var(${COLORS[i % COLORS.length]});animation-duration:${dur}s;animation-delay:-${(i * 0.37) % dur}s;--r:${(i % 2 ? 1 : -1) * (8 + i % 4 * 6)}deg">?</i>`;
+  }
+  const word = t("screen.suspense").replace(/\.+$/, "");
+  return `<div class="qmarks" aria-hidden="true">${marks}</div>
+    <div class="mystery"><div class="trophy">${trophySvg("gold")}<span class="q">?</span></div>
+      <div class="ftitle"><span>${esc(word)}</span><span class="dots"><b>.</b><b>.</b><b>.</b></span></div></div>`;
+}
 function render() {
   if (!S) return;
   // during a question the round is named; on the lobby and the standings, the whole night (series)
   const sub = S.question && S.round && S.round.name ? S.round.name : S.series;
   const title = `<span class="t1">${esc(S.title)}</span>` + (sub ? `<span class="sep"> · </span><span class="t2">${esc(sub)}</span>` : "");
   if (title !== lastTitle) { lastTitle = title; $("ttl").innerHTML = title; $("ttl").setAttribute("aria-label", S.title + (sub ? " · " + sub : "")); }
-  $("prog").innerHTML = S.question && !S.question.test ? `<span>${esc(t("screen.progress_word"))}</span> <span>${esc(t("screen.progress_count", { n: S.cursor + 1, total: S.total }))}</span>` : "";
+  // progress within the round ("Domanda 3 di 4"), not over the whole night
+  const r = S.round || { first: 0, size: S.total };
+  $("prog").innerHTML = S.question && !S.question.test ? `<span>${esc(t("screen.progress_word"))}</span> <span>${esc(t("screen.progress_count", { n: S.cursor - r.first + 1, total: r.size }))}</span>` : "";
   fitTitle();
   $("net").classList.toggle("hidden", S.link_ok && connected);
   const nT = S.teams.length, lampRows = nT <= 8 ? 1 : 2;
   $("lamps").style.setProperty("--cols", Math.max(1, Math.ceil(nT / lampRows)));      // 15 teams: 8 + 7, all boxes the same width
-  $("lamps").innerHTML = S.phase === "final" || S.phase === "round_end" ? "" : lampsHtml(S);
+  $("lamps").innerHTML = ["final", "round_end", "suspense"].includes(S.phase) ? "" : lampsHtml(S);
   const q = S.question, st = $("stage");
-  $("root").classList.toggle("is-lobby", S.phase === "lobby" || (!q && S.phase !== "final" && S.phase !== "round_end"));
+  const lobbyLike = !q && !["final", "round_end", "suspense"].includes(S.phase);    // lobby, round intro
+  $("root").classList.toggle("is-lobby", lobbyLike || S.phase === "suspense");
   // Structure changes only when the phase/question changes; timers update separately.
   const key = [S.phase, q && q.id, S.reveal ? 1 : 0, S.lang].join("|");
   if (key === lastKey) { updateLive(); return; }
   lastKey = key;
-  if (S.phase === "lobby" || (!q && S.phase !== "final" && S.phase !== "round_end")) {
+  if (lobbyLike) {
     st.className = "stage center";
     const word = S.series || S.title;
     const letters = [...word].map((ch, i) => ch === " " ? `<i class="sp"></i>` : `<span style="--i:${i}">${esc(ch)}</span>`).join("");
+    // a round's intro is the lobby with the round's name in place of the quiz title
+    const intro = S.phase === "round_intro";
+    const h1 = intro ? S.round.name : (S.series ? S.title : "");
+    const sub = intro ? t("screen.round_intro", { n: S.round.size }) : t("screen.lobby", { n: S.teams.filter(x => x.online).length });
     st.innerHTML = `<div class="wordart" role="img" aria-label="${esc(word)}" style="--n:${[...word].length}">${letters}</div>
-      ${S.series ? `<h1>${esc(S.title)}</h1>` : ""}
-      <div class="sub">${esc(t("screen.lobby", { n: S.teams.filter(x => x.online).length }))}</div>`;
+      ${h1 ? `<h1 class="${intro ? "round-name" : ""}">${esc(h1)}</h1>` : ""}
+      <div class="sub">${esc(sub)}</div>`;
+    return;
+  }
+  if (S.phase === "suspense") {
+    st.className = "stage suspense";
+    st.innerHTML = suspenseHtml();
     return;
   }
   if (S.phase === "final") {

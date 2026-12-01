@@ -157,5 +157,14 @@
  "cfg.legend_default": "All settings are at their defaults.",
  "log.config_reset": "Settings restored to their defaults",
  "log.config_reset_teams_kept": "Settings restored; the number of teams is unchanged because devices are assigned beyond the default",
- "log.round_end": "End of round: {round}"
+ "log.round_end": "End of round: {round}",
+ "phase.round_intro": "Round intro",
+ "phase.suspense": "Suspense",
+ "act.round_intro": "Introduce the round",
+ "act.suspense": "Build up to the final ranking",
+ "screen.round_intro": "{n} questions",
+ "screen.suspense": "And the winner is...",
+ "ctl.progress_round": "{round} {n}/{of} (total {i}/{total})",
+ "log.round_intro": "Round starts: {round}",
+ "log.suspense": "Suspense before the final ranking"
 }

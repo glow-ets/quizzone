@@ -18,7 +18,7 @@ class UiSmoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tr = SimTransport(teams=15, seed=5, think_s=(0.3, 2.0), loss=0.2)
-        cls.e, *_ = make_engine(15, clock=time.monotonic, wall=time.time)
+        cls.e, *_ = make_engine(15, clock=time.monotonic, wall=time.time, rounds=True)
         cls.app = App(cls.e, cls.tr)
         cls.httpd = cls.app.serve("127.0.0.1", 0)
         cls.url = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
@@ -56,8 +56,13 @@ class UiSmoke(unittest.TestCase):
         self.assertEqual(self.overflow(scr), [0, 0])
 
         ctl.wait_for_selector("button[data-act=next]")
+        ctl.click("button[data-act=next]")               # first round's intro: the lobby, with the round's name
+        scr.wait_for_selector("h1.round-name")
+        self.assertEqual(scr.inner_text("h1.round-name"), self.e.quiz.round_name(0, "it"))
+        self.assertEqual(scr.get_attribute(".wordart", "aria-label"), self.e.quiz.series)
         ctl.click("button[data-act=next]")               # first question: 4 answers
         scr.wait_for_selector(".qtext"); scr.wait_for_selector(".ans")
+        self.assertEqual(scr.inner_text("#prog").split(), ["Domanda", "1", "di", str(self.e.quiz.rounds[0].count)])   # within the round
         self.assertEqual(scr.locator(".ans").count(), 4)
         t0 = int(scr.inner_text("#num")); time.sleep(2.2); t1 = int(scr.inner_text("#num"))
         self.assertLess(t1, t0)
@@ -92,8 +97,8 @@ class UiSmoke(unittest.TestCase):
         ctl.select_option("#lang", "it")
 
         # finish the quiz quickly and check the final page
-        saw_round_end = False
-        for _ in range(len(self.e.quiz.questions) + len(self.e.quiz.rounds) + 2):
+        saw_round_end = saw_suspense = False
+        for _ in range(len(self.e.quiz.questions) + 2 * len(self.e.quiz.rounds) + 4):
             with self.e.lock:
                 ph = self.e.phase
             if ph == "final":
@@ -104,7 +109,11 @@ class UiSmoke(unittest.TestCase):
                 self.assertIn(self.e.quiz.round_name(self.e.quiz.round_of(self.e.cursor), "it"), scr.inner_text(".ftitle"))
                 self.assertEqual(scr.locator(".lamp").count(), 0)
                 self.assertEqual(self.overflow(scr), [0, 0])
-            if ph in ("lobby", "reveal", "round_end"):
+            if ph == "suspense":
+                saw_suspense = True
+                scr.wait_for_selector(".stage.suspense .mystery")
+                self.assertEqual(self.overflow(scr), [0, 0])
+            if ph in ("lobby", "reveal", "round_intro", "round_end", "suspense"):
                 self.e.cmd_next()
             elif ph == "open":
                 self.e.cmd_close()
@@ -116,7 +125,7 @@ class UiSmoke(unittest.TestCase):
             if self.e.phase == "closed":
                 self.e.cmd_reveal(force=True)
         self.assertEqual(self.e.phase, "final")
-        self.assertTrue(saw_round_end)
+        self.assertTrue(saw_round_end and saw_suspense)
         scr.wait_for_selector(".podium")
         self.assertEqual(scr.locator(".lamp").count(), 0)
         self.assertEqual(self.overflow(scr), [0, 0])
@@ -154,7 +163,7 @@ class UiSmoke(unittest.TestCase):
         saved = e.quiz.rounds[0].name
         long = "Un nome di round davvero molto lungo per lo schermo 4:3"
         try:
-            e.cmd_next()
+            e.cmd_next(); e.cmd_next()                     # round intro, first question
             for w, h, name, stacked in ((1920, 1080, "Corto", False), (1024, 768, long, True)):
                 e.quiz.rounds[0].name = {"it": name}
                 scr, errs = self.page(w, h, "/")

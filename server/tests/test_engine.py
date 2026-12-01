@@ -194,18 +194,14 @@ class Flow(unittest.TestCase):
     def test_full_game_to_final_and_csv(self):
         e = self.e
         e.cmd_config(settle_max_ms=500)
-        ends = 0
         for _ in e.quiz.questions:
-            if e.round_end_due:                     # between two rounds: their standings first
-                e.cmd_next(); ends += 1
-                self.assertEqual(e.phase, E.ROUND_END)
             run_question(e, self.clock, {0: (e.quiz.questions[e.cursor + 1].correct + 1, 1000)})
             e.cmd_reveal()
-        e.cmd_next()                                # the last round's standings, then the final
-        self.assertEqual(e.phase, E.ROUND_END)
+        e.cmd_next()                                # a suspense screen, then the final
+        self.assertEqual(e.phase, E.SUSPENSE)
+        self.assertIsNone(e.snapshot("screen")["question"])
         e.cmd_next()
         self.assertEqual(e.phase, E.FINAL)
-        self.assertEqual(ends + 1, len(e.quiz.rounds))
         csv = e.export_csv()
         self.assertIn("final score", csv)
         self.assertEqual(len(e.history), len(e.quiz.questions))
@@ -491,7 +487,7 @@ class Properties(unittest.TestCase):
             else:
                 clock.adv(rng.random() * 3)
                 e.tick()
-            self.assertIn(e.phase, (E.LOBBY, E.READY, E.OPEN, E.CLOSED, E.REVEAL, E.ROUND_END, E.FINAL))
+            self.assertIn(e.phase, (E.LOBBY, E.READY, E.OPEN, E.CLOSED, E.REVEAL, E.ROUND_INTRO, E.ROUND_END, E.SUSPENSE, E.FINAL))
             if step % 200 == 0:
                 json.dumps(e.snapshot("control"))
 

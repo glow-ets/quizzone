@@ -15,6 +15,7 @@
   --bg-2: #fff9f9;            /* panels (the site's pale pink) */
   --bg-3: #ffe9ee;            /* chips, tracks */
   --line: #d9b3be;            /* outlines: visible on a projector */
+  --col-hl: #fff1c2;          /* control panel: tint of the column being played */
   --ink: #181818;
   --muted: #5a4f54;           /* secondary text, still 7:1 on white */
   --glow: #e01c56;            /* brand pink (a hair deeper than the site's #e61f5a so white text on it passes AA) */
@@ -179,13 +180,13 @@ td.adj { white-space: nowrap; }
 /* per-round points next to the total: lighter, the current round underlined */
 .rpt { color: var(--muted); white-space: nowrap; }
 th.rpt.cur, td.rpt.cur { color: var(--ink); }
-td.rpt.cur { text-decoration: underline; text-underline-offset: 3px; }
+/* the column being played (a round's, or the total on the final screen) has a light tint */
+table.teams .cur { background: var(--col-hl); }
 table.teams thead th { vertical-align: bottom; }
 table.teams thead tr:first-child th.rot { border-bottom: 0; }
 th.rot { height: var(--rh, 4em); min-width: 2.8em; padding: 0; position: relative; }
-th.rot > div { position: absolute; left: 50%; bottom: 4px; transform-origin: 0 100%; transform: rotate(-45deg); white-space: nowrap; }
+th.rot > div { position: absolute; z-index: 1; left: 50%; bottom: 4px; transform-origin: 0 100%; transform: rotate(-45deg); white-space: nowrap; }
 th.rot span { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-th.rot.cur span { text-decoration: underline; text-underline-offset: 3px; }
 th.rpt.sub { font-weight: 400; font-size: 12px; padding-top: 0; }
 td.warn, .num.warn { color: var(--warn-text); font-weight: 700; }
 input[type=text], input[type=number], select { background: var(--bg); border: 2px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
@@ -291,3 +292,22 @@ td .btn { padding: 3px 10px; min-height: 32px; font-size: 14px; }
 .prow.gold { background: linear-gradient(90deg, #ffe27a, #fff7d0 75%); border-color: #c58f00; } .prow.gold .rk { background: #e0a100; color: var(--ink); }
 .prow.silver { background: linear-gradient(90deg, #d8dfe7, #f7f9fb 75%); border-color: #7f8a97; } .prow.silver .rk { background: #aab4c0; color: var(--ink); }
 .prow.bronze { background: linear-gradient(90deg, #f3bd8c, #ffeedd 75%); border-color: #a95f25; } .prow.bronze .rk { background: #cd7a35; color: var(--ink); }
+
+/* ---------- round intro and suspense ---------- */
+.center h1.round-name { color: var(--glow); -webkit-text-stroke: .4vmin var(--ink); paint-order: stroke fill; text-shadow: .45vmin .45vmin 0 var(--ink); }
+.stage.suspense { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; margin: -3vmin -4vmin; }
+.qmarks { position: absolute; inset: 0; pointer-events: none; }
+.qmarks i { position: absolute; font-style: normal; font-family: var(--display); line-height: 1; opacity: .8;
+            -webkit-text-stroke: .35vmin var(--ink); paint-order: stroke fill; animation: qfloat ease-in-out infinite alternate; }
+@keyframes qfloat { from { transform: translateY(-2vmin) rotate(calc(-1 * var(--r))) scale(.9); } to { transform: translateY(2vmin) rotate(var(--r)) scale(1.08); } }
+.mystery { position: relative; z-index: 1; display: grid; justify-items: center; gap: 3vmin; }
+.mystery .trophy { position: relative; width: 34vmin; animation: shake .9s ease-in-out infinite; transform-origin: 50% 90%; }
+.mystery .trophy svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 1vmin 0 rgba(0,0,0,.12)); }
+.mystery .trophy .q { position: absolute; left: 0; right: 0; top: 4%; text-align: center; font-family: var(--display); font-size: 17vmin; line-height: 1;
+                      color: #fff; -webkit-text-stroke: .6vmin var(--ink); paint-order: stroke fill; }
+@keyframes shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-6deg); } 40% { transform: rotate(5deg); } 60% { transform: rotate(-3deg); } 80% { transform: rotate(2deg); } }
+.mystery .ftitle { font-size: 8vmin; margin: 0; }
+.mystery .dots b { display: inline-block; animation: dot 1.2s ease-in-out infinite; }
+.mystery .dots b:nth-child(2) { animation-delay: .2s; } .mystery .dots b:nth-child(3) { animation-delay: .4s; }
+@keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .55; } 30% { transform: translateY(-2vmin); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .qmarks i, .mystery .trophy, .mystery .dots b { animation: none; } }
