@@ -12,7 +12,7 @@
  "ctl.export": "Scarica risultati (CSV)",
  "ctl.now": "In corso",
  "ctl.total": "{total} domande",
- "ctl.answered": "Hanno risposto {n} su {of}",
+ "ctl.answered": "Hanno risposto {n} su {of} dispositivi",
  "ctl.teams": "Squadre",
  "ctl.devices": "Dispositivi",
  "ctl.auto_assign": "Assegna le squadre ai nuovi dispositivi",
@@ -164,7 +164,8 @@
  "act.suspense": "Verso la classifica finale",
  "screen.round_intro": "{n} domande",
  "screen.suspense": "E chi ha vinto è...",
- "ctl.progress_round": "{round} {n}/{of} (tot {i}/{total})",
+ "ctl.progress_round": "{round} {n}/{of}",
  "log.round_intro": "Inizia la manche: {round}",
- "log.suspense": "Suspense prima della classifica finale"
+ "log.suspense": "Suspense prima della classifica finale",
+ "ctl.progress_total": "(tot {i}/{total})"
 }
