@@ -55,6 +55,15 @@ class Base(unittest.TestCase):
 
 
 class Http(Base):
+    def test_snapshot_carries_a_build_id_that_changes_with_the_web_files(self):
+        from quizzone.server import web_build_id
+        st, _, d = self.req("GET", "/api/state?role=screen")
+        build = json.loads(d)["build"]
+        self.assertEqual(build, web_build_id(self.web.name))
+        with open(os.path.join(self.web.name, "static", "screen.html"), "w") as f:
+            f.write("<html>screen v2</html>")
+        self.assertNotEqual(web_build_id(self.web.name), build)   # a restarted server makes open pages reload
+
     def test_static_and_traversal(self):
         self.assertEqual(self.req("GET", "/")[0], 200)
         self.assertEqual(self.req("GET", "/i18n/it.json")[2], b'{"a":"b"}')

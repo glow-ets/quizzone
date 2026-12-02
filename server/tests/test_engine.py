@@ -197,6 +197,9 @@ class Flow(unittest.TestCase):
         for _ in e.quiz.questions:
             run_question(e, self.clock, {0: (e.quiz.questions[e.cursor + 1].correct + 1, 1000)})
             e.cmd_reveal()
+        e.cmd_next()                                # a suspense screen, then the final
+        self.assertEqual(e.phase, E.SUSPENSE)
+        self.assertIsNone(e.snapshot("screen")["question"])
         e.cmd_next()
         self.assertEqual(e.phase, E.FINAL)
         csv = e.export_csv()
@@ -484,7 +487,7 @@ class Properties(unittest.TestCase):
             else:
                 clock.adv(rng.random() * 3)
                 e.tick()
-            self.assertIn(e.phase, (E.LOBBY, E.READY, E.OPEN, E.CLOSED, E.REVEAL, E.FINAL))
+            self.assertIn(e.phase, (E.LOBBY, E.READY, E.OPEN, E.CLOSED, E.REVEAL, E.ROUND_INTRO, E.ROUND_END, E.SUSPENSE, E.FINAL))
             if step % 200 == 0:
                 json.dumps(e.snapshot("control"))
 

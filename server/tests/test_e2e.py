@@ -69,9 +69,16 @@ class EndToEnd(unittest.TestCase):
         return wait_for(lambda: len(e.slot_owner) == n and all(
             e._online(d, e.clock()) and d.reported_slot == d.slot for d in e.devices.values()), 20)
 
+    def next_question(self, e):
+        """"Next" until a question is on: a round starts with its intro screen (devices just see idle)."""
+        e.cmd_next()
+        if e.phase == "round_intro":
+            time.sleep(0.3)
+            e.cmd_next()
+
     def play(self, e, n, answers, spread_ms=0, wait=8.0):
         """answers: {device index (1-based) -> answer}; returns slot->(ans, elapsed)."""
-        e.cmd_next()
+        self.next_question(e)
         time.sleep(1.2)                                   # humans need > 1 s to read; devices must have seen OPEN
         self.press(answers, spread_ms)
         wait_for(lambda: e.phase != "open", wait)
@@ -115,7 +122,7 @@ class EndToEnd(unittest.TestCase):
             path = os.path.join(d, "state.json")
             e = self.start(6, seed=3, store=path)
             self.assertTrue(self.devices_ready(e, 6))
-            e.cmd_next()
+            self.next_question(e)
             time.sleep(1.2)
             self.press({i: 3 for i in range(1, 4)})
             self.assertTrue(wait_for(lambda: len(e.answers) == 3, 5))

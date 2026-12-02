@@ -45,7 +45,9 @@ Per comandare da un telefono: `run --host 0.0.0.0 --token LAPAROLA`, poi apri `h
 
 3. Clicca *Prossima domanda*
 
-4. (alla fine) Clicca Vai alla classifica
+4. (all'inizio di ogni round) *Presenta la manche*; (alla fine) *Classifica della manche*
+
+5. (alla fine) *Verso la classifica finale* (suspense), poi *Vai alla classifica*
 
     - *Scarica risultati* produce un CSV
 
@@ -56,6 +58,22 @@ Per comandare da un telefono: `run --host 0.0.0.0 --token LAPAROLA`, poi apri `h
 ## Domande e traduzioni
 
 - [`content/quiz.json`](content/quiz.json): id, risposta corretta (indice da 0), tempo, punti, penalita'.
+  `series` e' il nome della serata; le domande sono divise in **round** (manche), ognuno con il suo nome:
+
+  ```json
+  "series": "Contromossa",
+  "rounds": [
+    {"name": {"it": "Riscaldamento", "en": "Warm-up"}, "questions": [{"id": "atmo", "correct": 1}, ...]},
+    {"name": "Gran finale", "questions": [...]}
+  ]
+  ```
+
+  Ogni round si apre con una schermata di presentazione (il nome della serata e quello del round). Durante un round
+  lo schermo mostra il nome del round, "Domanda 3 di 4" dentro il round e solo i punti fatti in quel round; alla fine
+  di ogni round *Classifica della manche* mostra la classifica di quel round, poi si prosegue. Prima della classifica
+  finale c'e' una schermata di suspense. La classifica finale somma tutti i round,
+  e il pannello di controllo mostra il totale (in grassetto) e i punti di ogni round. Le correzioni manuali (+50/-50)
+  contano nel round in corso. Un vecchio `quiz.json` con `questions` al posto di `rounds` vale come un unico round.
 - [`content/texts/it.json`](content/texts/it.json): testo, risposte e spiegazione (lingua di riferimento, obbligatoria).
 - [`content/texts/en.json`](content/texts/en.json): traduzione, anche parziale: le domande mancanti escono in italiano.
 - Interfaccia: [`server/web/i18n/it.json`](server/web/i18n/it.json), [`en.json`](server/web/i18n/en.json). 

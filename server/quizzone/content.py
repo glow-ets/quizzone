@@ -1,6 +1,6 @@
 """Quiz content: language-independent structure + one texts file per language.
 
-content/quiz.json            question ids, correct answer, time, points, penalty
+content/quiz.json            question ids, correct answer, time, points, penalty, grouped in rounds
 content/texts/<lang>.json    {"<question id>": {"text": ..., "answers": [...], "explanation": ...}}
 
 Italian ('it') is the reference language: every question must exist there.
@@ -36,6 +36,18 @@ class Question:
     penalty: int
     speed_bonus: int
     category: Dict[str, str] = field(default_factory=dict)
+    round: int = 0          # index into Quiz.rounds
+
+
+@dataclass
+class Round:
+    name: Dict[str, str]    # lang -> name ({"it": ...} when quiz.json gives a plain string)
+    first: int              # index of its first question in Quiz.questions
+    count: int              # number of questions
+
+    @property
+    def last(self) -> int:
+        return self.first + self.count - 1
 
 
 @dataclass
@@ -44,6 +56,11 @@ class Quiz:
     series: str
     questions: List[Question]
     texts: Dict[str, dict]          # lang -> {qid -> {...}}
+    rounds: List[Round] = field(default_factory=list)
+
+    def __post_init__(self):
+        if not self.rounds and self.questions:          # no rounds given: the whole quiz is one round
+            self.rounds = [Round({}, 0, len(self.questions))]
 
     @property
     def languages(self) -> List[str]:
@@ -60,6 +77,19 @@ class Quiz:
 
     def localized_title(self, lang: str) -> str:
         return self.title.get(lang) or self.title.get(REFERENCE_LANG) or ""
+
+    def round_name(self, r: int, lang: str) -> str:
+        """Name of round r; an unnamed round (a quiz without rounds) is called like the series."""
+        if not (0 <= r < len(self.rounds)):
+            return ""
+        n = self.rounds[r].name
+        return n.get(lang) or n.get(REFERENCE_LANG) or next(iter(n.values()), "") or self.series
+
+    def round_of(self, index: int) -> int:
+        """Round of the question at position `index` (0 before the first question)."""
+        if 0 <= index < len(self.questions):
+            return self.questions[index].round
+        return 0 if index < 0 or not self.rounds else len(self.rounds) - 1
 
 
 def _intfield(d: dict, key: str, default: int, problems: List[str], where: str, lo: int, hi: int) -> int:
@@ -96,7 +126,36 @@ def load_quiz(content_dir: str) -> Quiz:
     defaults = raw.get("defaults", {})
     questions: List[Question] = []
     seen = set()
-    for i, rq in enumerate(raw.get("questions", [])):
+    rounds: List[Round] = []
+    flat: List[tuple] = []          # (round index, raw question)
+    if "rounds" in raw:
+        if "questions" in raw:
+            problems.append("quiz.json: use either 'rounds' or a top-level 'questions' list, not both")
+        if not isinstance(raw["rounds"], list) or not raw["rounds"]:
+            problems.append("quiz.json: 'rounds' must be a non-empty list")
+        else:
+            for r, rr in enumerate(raw["rounds"]):
+                where = f"round #{r + 1}"
+                rr = rr if isinstance(rr, dict) else {}
+                name = rr.get("name")
+                if isinstance(name, str):
+                    name = {REFERENCE_LANG: name}
+                if (not isinstance(name, dict) or not all(isinstance(v, str) for v in name.values())
+                        or not any(v.strip() for v in name.values())):
+                    problems.append(f"{where}: missing 'name' (a string, or one per language like 'title')")
+                    name = {}
+                rqs = rr.get("questions")
+                if not isinstance(rqs, list) or not rqs:
+                    problems.append(f"{where}: needs a non-empty 'questions' list")
+                    rqs = []
+                rounds.append(Round({k: v.strip() for k, v in name.items()}, 0, 0))
+                flat.extend((r, rq) for rq in rqs)
+    else:
+        flat = [(0, rq) for rq in raw.get("questions", [])]
+    for i, (rnd, rq) in enumerate(flat):
+        if not isinstance(rq, dict):
+            problems.append(f"question #{i + 1}: must be an object")
+            continue
         qid = rq.get("id")
         where = f"question #{i + 1} ({qid})"
         if not isinstance(qid, str) or not qid:
@@ -131,7 +190,7 @@ def load_quiz(content_dir: str) -> Quiz:
             a2 = tx[qid].get("answers")
             if not isinstance(a2, list) or len(a2) != n:
                 problems.append(f"{where}: {lang}.json has {len(a2) if isinstance(a2, list) else 'no'} answers, expected {n}")
-        questions.append(Question(qid, correct, n, time_s, points, penalty, bonus, rq.get("category", {}) or {}))
+        questions.append(Question(qid, correct, n, time_s, points, penalty, bonus, rq.get("category", {}) or {}, rnd))
     for lang, tx in texts.items():
         for qid in tx:
             if qid not in seen:
@@ -140,7 +199,14 @@ def load_quiz(content_dir: str) -> Quiz:
         problems.append("quiz.json contains no questions")
     if problems:
         raise ContentError(problems)
-    return Quiz(title=raw.get("title", {}), series=raw.get("series", ""), questions=questions, texts=texts)
+    for q_i, q in enumerate(questions):         # questions are grouped by round, in order
+        r = rounds[q.round] if rounds else None
+        if r is not None:
+            if r.count == 0:
+                r.first = q_i
+            r.count += 1
+    return Quiz(title=raw.get("title", {}), series=raw.get("series", ""), questions=questions, texts=texts,
+                rounds=rounds)
 
 
 def options_problems(quiz: Quiz, max_options: int) -> List[str]:
