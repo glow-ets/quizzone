@@ -120,6 +120,17 @@ function fitTitle() {
   if (el.querySelector(".t2") && el.scrollWidth > el.clientWidth + 1) el.classList.add("stacked");
 }
 let lastTitle = "";
+/* A long question must not push the answers onto the team lamps. The question already uses the whole width
+   up to the timer; if the stage still overflows, shrink the answers' text (down to 70%), then the question's (down to 75%). */
+function fitStage() {
+  const st = $("stage");
+  if (!st || !st.querySelector(".answers")) return;
+  st.style.removeProperty("--fa"); st.style.removeProperty("--fq");
+  const over = () => st.scrollHeight > st.clientHeight + 1;
+  for (let fa = 0.95; over() && fa >= 0.7 - 1e-9; fa -= 0.05) st.style.setProperty("--fa", fa.toFixed(2));
+  for (let fq = 0.95; over() && fq >= 0.75 - 1e-9; fq -= 0.05) st.style.setProperty("--fq", fq.toFixed(2));
+}
+let lastLamps = "";
 /* Just before the final ranking: a shaking trophy hiding a question mark, question marks floating all around. */
 function suspenseHtml() {
   const COLORS = ["--a", "--b", "--c", "--d", "--e", "--glow"];
@@ -148,12 +159,14 @@ function render() {
   const nT = S.teams.length, lampRows = nT <= 8 ? 1 : 2;
   $("lamps").style.setProperty("--cols", Math.max(1, Math.ceil(nT / lampRows)));      // 15 teams: 8 + 7, all boxes the same width
   $("lamps").innerHTML = ["final", "round_end", "suspense"].includes(S.phase) ? "" : lampsHtml(S);
+  const lampShape = nT + "|" + S.phase;                   // the lamps' height changes the room left for the answers
   const q = S.question, st = $("stage");
   const lobbyLike = !q && !["final", "round_end", "suspense"].includes(S.phase);    // lobby, round intro
   $("root").classList.toggle("is-lobby", lobbyLike || S.phase === "suspense");
   // Structure changes only when the phase/question changes; timers update separately.
   const key = [S.phase, q && q.id, S.reveal ? 1 : 0, S.lang].join("|");
-  if (key === lastKey) { updateLive(); return; }
+  if (key === lastKey) { if (lampShape !== lastLamps) { lastLamps = lampShape; fitStage(); } updateLive(); return; }
+  lastLamps = lampShape;
   lastKey = key;
   if (lobbyLike) {
     st.className = "stage center";
@@ -189,6 +202,7 @@ function render() {
   st.innerHTML = `<div class="qrow"><div>${q.category ? `<p class="qcat">${esc(q.category)}</p>` : ""}<h2 class="qtext">${esc(q.text || "")}</h2></div>
       <div class="timer" id="timer"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="45" fill="none" stroke-width="7"/><circle class="arc" id="arc" cx="50" cy="50" r="45" fill="none" stroke-width="7" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><div class="num" id="num"></div></div></div>
       <div><div class="answers">${ans}</div>${reveal && q.explanation ? `<p class="explain">${esc(q.explanation)}</p>` : ""}</div>`;
+  fitStage();
   updateLive();
 }
 function updateLive() {
@@ -218,6 +232,6 @@ function frame() { updateLive(); requestAnimationFrame(frame); }
     S = s; render();
   }, up => { connected = up; render(); });
   requestAnimationFrame(frame);
-  addEventListener("resize", fitTitle);
-  document.fonts && document.fonts.ready.then(fitTitle);         // the web font changes the width of the title
+  addEventListener("resize", () => { fitTitle(); fitStage(); });
+  document.fonts && document.fonts.ready.then(() => { fitTitle(); fitStage(); });   // the web font changes the text widths
 })();

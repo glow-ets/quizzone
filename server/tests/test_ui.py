@@ -184,6 +184,67 @@ class UiSmoke(unittest.TestCase):
             e.quiz.rounds[0].name = saved
             e.cmd_reset_game(confirm=True)
 
+    def test_long_question_and_answers_never_cover_the_team_lamps(self):
+        e = self.e
+        e.cmd_reset_game(confirm=True)
+        e.cmd_next(); e.cmd_next()                         # round intro, first question
+        qid = e.q.id
+        texts = e.quiz.texts["it"]
+        saved = texts.get(qid)
+        texts[qid] = {"text": 'Il gioco da tavolo "Cat in the Box" si riferisce al famoso esperimento mentale del gatto di '
+                              "Schroedinger. Che tipo di gioco è?",
+                      "answers": ["Gestionale fienile in cui non sai cosa stai trasportando",
+                                  "Deduzione sociale in cui un solo giocatore segreto ha un gatto nella scatola",
+                                  "Briscola quantistica in cui le carte non hanno colore finché giocate",
+                                  "Gioco d'aste in cui si comprano scatole senza sapere il contenuto"][:e.q.n_answers],
+                      "explanation": "È un gioco di prese: il colore di una carta si decide solo quando la giochi, "
+                                     "come lo stato del gatto si decide solo quando apri la scatola.",
+                      "category": "Giochi"}
+        measure = """(() => { const r = s => document.querySelector(s).getBoundingClientRect();
+            const last = document.querySelector('.explain') || document.querySelector('.answers');
+            const st = document.getElementById('stage');
+            return {bottom: last.getBoundingClientRect().bottom, lamps: r('.lamps').top, qright: r('.qtext').right,
+                    timer: r('.timer').left, qwidth: r('.qtext').width, row: r('.qrow').width,
+                    fa: st.style.getPropertyValue('--fa') || '1'}; })()"""
+        try:
+            for phase in ("open", "reveal"):
+                if phase == "reveal":
+                    e.cmd_close(); e.cmd_reveal(force=True)
+                for w, h in ((1920, 1080), (1280, 720), (1024, 768)):
+                    scr, errs = self.page(w, h, "/")
+                    scr.wait_for_selector(".ans.right" if phase == "reveal" else ".qtext")
+                    scr.wait_for_function("document.querySelector('.qtext').innerText.includes('Cat in the Box')")
+                    scr.evaluate("document.fonts.ready")
+                    m = scr.evaluate(measure)
+                    where = f"{phase} {w}x{h}: {m}"
+                    self.assertLessEqual(m["bottom"], m["lamps"], "answers overlap the lamps " + where)
+                    self.assertLessEqual(m["qright"], m["timer"], where)
+                    self.assertGreater(m["qwidth"], 0.6 * m["row"], "the question uses the width beside the timer " + where)
+                    self.assertGreaterEqual(float(m["fa"]), 0.7, where)
+                    self.assertEqual(self.overflow(scr), [0, 0], where)
+                    self.assertEqual(errs, [])
+                    scr.close()
+        finally:
+            if saved is None:
+                texts.pop(qid, None)
+            else:
+                texts[qid] = saved
+            e.cmd_reset_game(confirm=True)
+
+    def test_short_question_keeps_full_size_text(self):
+        e = self.e
+        e.cmd_reset_game(confirm=True)
+        e.cmd_next(); e.cmd_next()
+        try:
+            scr, errs = self.page(1920, 1080, "/")
+            scr.wait_for_selector(".ans")
+            scr.evaluate("document.fonts.ready")
+            self.assertEqual(scr.evaluate("document.getElementById('stage').style.getPropertyValue('--fa')"), "")
+            self.assertEqual(errs, [])
+            scr.close()
+        finally:
+            e.cmd_reset_game(confirm=True)
+
     def test_team_lamps_use_two_balanced_rows_of_equal_boxes(self):
         self.e.cmd_reset_game(confirm=True)                   # earlier tests may have left the game on the final screen
         scr, errs = self.page(1920, 1080, "/")
