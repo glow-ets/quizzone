@@ -26,11 +26,16 @@ function teamName(tm) { return tm.name || t("team.default", { n: tm.slot + 1 });
 
 /* Snapshot stream. onSnap(snap) is called for every update; onState(connected) on change. */
 function connect(role, onSnap, onState) {
-  let es = null, lastOk = 0, up = null;
+  let es = null, lastOk = 0, up = null, build = null;
   const setUp = v => { if (v !== up) { up = v; onState && onState(v); } };
   const open = () => {
     es = new EventSource(`/api/events?role=${role}` + (TOKEN ? `&token=${encodeURIComponent(TOKEN)}` : ""));
-    es.onmessage = ev => { lastOk = performance.now(); setUp(true); const s = JSON.parse(ev.data); s._at = lastOk; onSnap(s); };
+    es.onmessage = ev => {
+      lastOk = performance.now(); setUp(true); const s = JSON.parse(ev.data); s._at = lastOk;
+      // the server was restarted with different web files: this page is outdated, load the new one
+      if (s.build) { if (build && s.build !== build) { es.close(); location.reload(); return; } build = s.build; }
+      onSnap(s);
+    };
     es.onerror = () => setUp(false);
   };
   open();

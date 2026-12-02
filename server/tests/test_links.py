@@ -135,7 +135,7 @@ class I18n(unittest.TestCase):
         used |= set(re.findall(r"""["']((?:log|err)\.[a-z_]+)["']""", eng))
         used |= {"cfg." + k for k in ("close_when_all_answered", "read_first", "allow_negative", "auto_assign", "teams",
                                        "no_answer_penalty", "tolerance_ms", "settle_max_ms")}
-        used |= {"phase." + p for p in ("lobby", "ready", "open", "closed", "reveal", "final")}
+        used |= {"phase." + p for p in ("lobby", "ready", "open", "closed", "reveal", "round_end", "final")}
         self.assertEqual(sorted(k for k in used if k not in it), [])
         self.assertEqual(sorted(set(it) ^ set(en)), [])
 

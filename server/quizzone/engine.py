@@ -29,9 +29,15 @@ from . import protocol as P
 from .content import DEFAULT_MAX_OPTIONS, Question, Quiz
 from .store import Store
 
-LOBBY, READY, OPEN, CLOSED, REVEAL, FINAL = "lobby", "ready", "open", "closed", "reveal", "final"
+LOBBY, READY, OPEN, CLOSED, REVEAL, ROUND_INTRO, ROUND_END, SUSPENSE, FINAL = (
+    "lobby", "ready", "open", "closed", "reveal", "round_intro", "round_end", "suspense", "final")
 BEACON_PHASE = {LOBBY: P.PH_IDLE, READY: P.PH_IDLE, OPEN: P.PH_OPEN, CLOSED: P.PH_CLOSED,
-                REVEAL: P.PH_REVEAL, FINAL: P.PH_IDLE}
+                REVEAL: P.PH_REVEAL, ROUND_INTRO: P.PH_IDLE, ROUND_END: P.PH_IDLE, SUSPENSE: P.PH_IDLE,
+                FINAL: P.PH_IDLE}
+# Screens between questions, with no question on: "next" moves on from each of them.
+#   round_intro  before the first question of a round (quizzes with more than one round)
+#   round_end    after the last question of a round: that round's standings
+#   suspense     just before the final standings
 
 STATE_EVERY_S = 0.25          # re-send the full state line to the base this often
 ASSIGN_MIN_GAP_S = 0.5        # per device
@@ -142,6 +148,7 @@ class Engine:
 
         self.cursor = -1
         self.phase = LOBBY
+        self.round_end_due = False     # the last question of a round is over: "next" shows that round's standings
         self.qseq = 0
         self.q: Optional[Question] = None
         self.test = False
@@ -385,6 +392,7 @@ class Engine:
         self._persist(now)
 
     def _begin(self, now: float):
+        self.round_end_due = False
         self.answers = {}
         self.reveal = None
         self.test = False
@@ -396,6 +404,40 @@ class Engine:
             self._persist(now)
         else:
             self._open(now)
+
+    def _question_over(self):
+        """A real question was revealed or skipped: if it closes its round, the round's standings come next."""
+        if (not self.test and self.q is not None and len(self.quiz.rounds) > 1
+                and self.cursor == self.quiz.rounds[self.q.round].last):
+            self.round_end_due = True
+
+    def _current_round(self) -> int:
+        """The round being played; on a round's intro screen, the round about to start."""
+        return self.quiz.round_of(self.cursor + 1 if self.phase == ROUND_INTRO else self.cursor)
+
+    def _between(self, now: float, phase: str, log_key: str):
+        self.phase = phase
+        self.q = None
+        self.answers, self.reveal = {}, None
+        self._state_dirty = True
+        self._log(log_key, round=self.quiz.round_name(self._current_round(), self.lang))
+        self._persist(now)
+
+    def _enter_round_end(self, now: float):
+        self.round_end_due = False
+        self._between(now, ROUND_END, "log.round_end")
+
+    def _next_step(self) -> str:
+        """What "next" does from here: round_end, suspense, final, round_intro or question."""
+        if self.round_end_due and self.phase != ROUND_END:
+            return ROUND_END
+        nxt = self.cursor + 1
+        if nxt >= len(self.quiz.questions):
+            return FINAL if self.phase == SUSPENSE else SUSPENSE
+        if (len(self.quiz.rounds) > 1 and self.phase != ROUND_INTRO
+                and nxt == self.quiz.rounds[self.quiz.questions[nxt].round].first):
+            return ROUND_INTRO
+        return "question"
 
     def _enter_final(self, now: float):
         self.phase = FINAL
@@ -411,8 +453,20 @@ class Engine:
                 raise CommandError("err.question_running")
             if self.phase == FINAL:
                 raise CommandError("err.already_final")
-            if self.cursor + 1 >= len(self.quiz.questions):
+            step = self._next_step()
+            if step == ROUND_END:
+                self._enter_round_end(now)
+                return
+            self.round_end_due = False
+            if step == SUSPENSE:
+                self._between(now, SUSPENSE, "log.suspense")
+                return
+            if step == FINAL:
                 self._enter_final(now)
+                return
+            if step == ROUND_INTRO:
+                self.phase = ROUND_INTRO           # _current_round() now names the round about to start
+                self._between(now, ROUND_INTRO, "log.round_intro")
                 return
             self.cursor += 1
             self.q = self.quiz.questions[self.cursor]
@@ -480,8 +534,9 @@ class Engine:
             counts[a.ans - 1] += 1
         self.reveal = {"correct": q.correct, "results": results, "counts": counts,
                        "correct_mask": cmask, "wrong_mask": wmask}
-        self.history.append({"qid": q.id, "qseq": self.qseq, "correct": q.correct, "results": results,
-                             "unconfirmed": list(self.unconfirmed)})
+        self.history.append({"qid": q.id, "qseq": self.qseq, "round": q.round, "correct": q.correct,
+                             "results": results, "unconfirmed": list(self.unconfirmed)})
+        self._question_over()
         self.phase = REVEAL
         self._state_dirty = True
         self._log("log.revealed", q=q.id)
@@ -490,7 +545,7 @@ class Engine:
     def cmd_skip(self, **_):
         """Abandon the current question without scoring and move on."""
         with self.lock:
-            if self.phase in (LOBBY, FINAL):
+            if self.phase in (LOBBY, ROUND_INTRO, ROUND_END, SUSPENSE, FINAL):
                 raise CommandError("err.nothing_to_skip")
             now = self.clock()
             if self.phase == REVEAL:
@@ -500,6 +555,7 @@ class Engine:
             if self.test:
                 self.q = None
             self.test = False
+            self._question_over()
             self._state_dirty = True
             self._log("log.skipped", q=self.q.id if self.q else "")
             self._persist(now)
@@ -507,7 +563,7 @@ class Engine:
     def cmd_redo(self, **_):
         """Run the current question again (reverting its score if already revealed)."""
         with self.lock:
-            if self.q is None or self.phase in (LOBBY, FINAL) or self.test:
+            if self.q is None or self.phase in (LOBBY, ROUND_INTRO, ROUND_END, SUSPENSE, FINAL) or self.test:
                 raise CommandError("err.nothing_to_redo")
             now = self.clock()
             if self.phase == REVEAL and self.history:
@@ -525,6 +581,7 @@ class Engine:
                 raise CommandError("err.bad_argument")
             self.cursor = index - 1
             self.phase = LOBBY
+            self.round_end_due = False
             self.q = None
             self.test = False
             self.answers = {}
@@ -707,7 +764,7 @@ class Engine:
             self.scores[slot] = self.scores.get(slot, 0) + delta
             self.enabled[slot] = True
             self.adjustments.append({"t": self.wall(), "slot": slot, "delta": delta,
-                                     "reason": _clean_name(reason) or ""})
+                                     "round": self._current_round(), "reason": _clean_name(reason) or ""})
             self._log("log.adjust", team=slot + 1, delta=delta)
             self._persist(self.clock())
 
@@ -760,6 +817,7 @@ class Engine:
                 raise CommandError("err.confirm_required")
             self.scores, self.history, self.adjustments = {}, [], []
             self.cursor, self.phase, self.q, self.test = -1, LOBBY, None, False
+            self.round_end_due = False
             self.answers, self.reveal = {}, None
             self.test_report = None
             self._state_dirty = True
@@ -796,6 +854,7 @@ class Engine:
             "scores": {str(k): v for k, v in self.scores.items()},
             "history": self.history, "adjustments": self.adjustments,
             "game": {"cursor": self.cursor, "phase": self.phase, "qseq": self.qseq,
+                     "round_end_due": self.round_end_due,
                      "opened_wall": self.opened_wall, "limit_ms": self.limit_ms,
                      "closed_elapsed_ms": self.closed_elapsed_ms, "test": self.test,
                      "answers": {str(s): {"ans": a.ans, "elapsed": a.elapsed, "serial": a.serial}
@@ -835,6 +894,7 @@ class Engine:
             self.cursor = g.get("cursor", -1)
             self.qseq = g.get("qseq", 0)
             self.phase = g.get("phase", LOBBY)
+            self.round_end_due = bool(g.get("round_end_due", False))
             self.test = bool(g.get("test", False))
             self.limit_ms = g.get("limit_ms", 0)
             self.closed_elapsed_ms = g.get("closed_elapsed_ms", 0)
@@ -865,13 +925,31 @@ class Engine:
     def team_name(self, slot: int) -> Optional[str]:
         return self.names[slot]
 
-    def _ranks(self, slots: List[int]) -> Dict[int, int]:
+    def round_scores(self) -> List[Dict[int, int]]:
+        """Points each team made in each round: the score changes actually applied by its questions, plus the
+        manual corrections made while it was the current round. They add up to `scores`."""
+        out: List[Dict[int, int]] = [{} for _ in self.quiz.rounds]
+        ids = {q.id: q.round for q in self.quiz.questions}
+
+        def add(r, slot, delta):
+            if isinstance(r, int) and 0 <= r < len(out):
+                out[r][slot] = out[r].get(slot, 0) + delta
+        for h in self.history:
+            r = h.get("round", ids.get(h.get("qid")))
+            for res in h["results"]:
+                add(r, res["slot"], res["delta"])
+        for a in self.adjustments:
+            add(a.get("round", 0), a["slot"], a["delta"])
+        return out
+
+    def _ranks(self, slots: List[int], scores: Optional[Dict[int, int]] = None) -> Dict[int, int]:
         """Dense ranking: equal scores share a rank and the next score gets the next number (1, 2, 2, 3 - never
         1, 2, 2, 4), so a long run of ties (everyone on 0, say) cannot make the following rank jump."""
-        order = sorted(slots, key=lambda s: -self.scores.get(s, 0))
+        scores = self.scores if scores is None else scores
+        order = sorted(slots, key=lambda s: -scores.get(s, 0))
         ranks, last, rank = {}, None, 0
         for s in order:
-            sc = self.scores.get(s, 0)
+            sc = scores.get(s, 0)
             if sc != last:
                 rank, last = rank + 1, sc
             ranks[s] = rank
@@ -883,15 +961,20 @@ class Engine:
             control = role == "control"
             slots = list(range(self.cfg.teams)) if control else self._active_slots()
             ranks = self._ranks(self._active_slots())
+            cur_round = self._current_round()
+            by_round = self.round_scores()
+            this_round = by_round[cur_round] if by_round else {}
             teams = []
             for s in slots:
                 dev = self.devices.get(self.slot_owner.get(s)) if s in self.slot_owner else None
                 t = {"slot": s, "name": self.names[s], "score": self.scores.get(s, 0),
+                     "round_score": this_round.get(s, 0),
                      "rank": ranks.get(s), "active": s in ranks,
                      "answered": s in self.answers,
                      "online": bool(dev and self._online(dev, now))}
                 if control:
                     t["serial"] = f"{dev.serial:08X}" if dev else None
+                    t["round_scores"] = [r.get(s, 0) for r in by_round]
                 teams.append(t)
             q = None
             if self.q is not None and self.phase in (READY, OPEN, CLOSED, REVEAL):
@@ -913,6 +996,12 @@ class Engine:
                 "v": 1, "server_ms": int(self.wall() * 1000), "lang": self.lang, "languages": self.quiz.languages,
                 "title": self.quiz.localized_title(self.lang), "series": self.quiz.series,
                 "phase": self.phase, "cursor": self.cursor, "total": len(self.quiz.questions),
+                "round": {"index": cur_round, "name": self.quiz.round_name(cur_round, self.lang),
+                          "count": len(self.quiz.rounds),
+                          "first": self.quiz.rounds[cur_round].first if self.quiz.rounds else 0,
+                          "size": self.quiz.rounds[cur_round].count if self.quiz.rounds else 0},
+                "next_step": self._next_step() if self.phase in (LOBBY, REVEAL, ROUND_INTRO, ROUND_END, SUSPENSE) else None,
+                "round_end_due": self.round_end_due,
                 "teams": teams, "question": q, "timer": timer,
                 "answered_count": len(self.answers),
                 "expected_count": len(self._bound_online_slots(now)),
@@ -924,7 +1013,13 @@ class Engine:
                                   "results": self.reveal["results"]}
             if self.phase == FINAL:
                 snap["podium"] = [t for t in teams if t["active"]]
+            elif self.phase == ROUND_END:
+                rranks = self._ranks(self._active_slots(), this_round)
+                snap["podium"] = [{**t, "score": t["round_score"], "rank": rranks[t["slot"]]}
+                                  for t in teams if t["active"]]
             if control:
+                snap["rounds"] = [self.quiz.round_name(r, self.lang) for r in range(len(self.quiz.rounds))]
+                snap["round_sizes"] = [r.count for r in self.quiz.rounds]
                 snap["devices"] = [self._device_view(d, now) for d in sorted(
                     self.devices.values(), key=lambda d: (d.slot is None, d.slot if d.slot is not None else 0, d.serial))]
                 snap["dismissed"] = [{"serial": f"{k:08X}", "slot": v.get("slot")} for k, v in sorted(self.dismissed.items())]
@@ -954,7 +1049,8 @@ class Engine:
         items = []
         for i, q in enumerate(self.quiz.questions):
             loc = self.quiz.localized(q, lang)
-            items.append({"index": i, "id": q.id, "category": loc["category"], "text": loc["text"],
+            items.append({"index": i, "id": q.id, "round": q.round, "round_name": self.quiz.round_name(q.round, lang),
+                          "category": loc["category"], "text": loc["text"],
                           "answers": loc["answers"], "correct": q.correct, "explanation": loc["explanation"],
                           "time_s": q.time_s, "points": q.points, "penalty": q.penalty,
                           "speed_bonus": q.speed_bonus, "too_many_options": q.n_answers > self.max_options})
@@ -974,14 +1070,17 @@ class Engine:
             out = io.StringIO()
             w = csv.writer(out)
             slots = self._active_slots()
-            w.writerow(["question", "team", "answer", "elapsed_ms", "correct", "delta", "total"])
+            ids = {q.id: q.round for q in self.quiz.questions}
+            rname = lambda r: self.quiz.round_name(r, self.lang) if isinstance(r, int) else ""
+            w.writerow(["round", "question", "team", "answer", "elapsed_ms", "correct", "delta", "total"])
             for h in self.history:
                 for r in h["results"]:
-                    w.writerow([h["qid"], self.names[r["slot"]] or f"Team {r['slot'] + 1}",
+                    w.writerow([rname(h.get("round", ids.get(h["qid"]))), h["qid"], self.names[r["slot"]] or f"Team {r['slot'] + 1}",
                                 "ABCDE"[r["ans"] - 1] if r["ans"] else "", r["elapsed"] if r["elapsed"] is not None else "",
                                 {True: "yes", False: "no", None: ""}[r["correct"]], r["delta"], r["total"]])
             w.writerow([])
-            w.writerow(["team", "final score"])
+            by_round = self.round_scores()
+            w.writerow(["team", "final score"] + [rname(r) for r in range(len(by_round))])
             for s in sorted(slots, key=lambda s: -self.scores.get(s, 0)):
-                w.writerow([self.names[s] or f"Team {s + 1}", self.scores.get(s, 0)])
+                w.writerow([self.names[s] or f"Team {s + 1}", self.scores.get(s, 0)] + [r.get(s, 0) for r in by_round])
             return out.getvalue()

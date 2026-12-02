@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.13"]
+        python: ["3.13"]          # 3.9 is end-of-life (and no longer on the runners); pyproject requires 3.12+
     steps:
       - uses: actions/checkout@v4
 

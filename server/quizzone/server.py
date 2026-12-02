@@ -16,6 +16,7 @@ The screen role is read-only and never needs it.
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import os
@@ -41,6 +42,24 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
         ".woff2": "font/woff2", ".woff": "font/woff"}
 
 
+def web_build_id(web_dir: str) -> str:
+    """Fingerprint of the web files. A page open in a browser compares it with the one it started with and
+    reloads itself when the server comes back with different files (an updated server must never be driven
+    by an old page left open on the projector)."""
+    h = hashlib.sha1()
+    for root, dirs, files in os.walk(web_dir):
+        dirs.sort()
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            h.update(os.path.relpath(path, web_dir).encode())
+            try:
+                with open(path, "rb") as f:
+                    h.update(f.read())
+            except OSError:
+                pass
+    return h.hexdigest()[:12]
+
+
 class QuietServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -58,6 +77,7 @@ class App:
         self.transport = transport
         self.token = token or None
         self.web_dir = os.path.abspath(web_dir)
+        self.build = web_build_id(self.web_dir)
         self.cond = threading.Condition()
         self._stop = threading.Event()
         self._ticker: Optional[threading.Thread] = None
@@ -199,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (role == "control" or p == "/api/export.csv") and not self.app.authorized(self, q):
                     return self._json({"error": "unauthorized"}, 401)
                 if p == "/api/state":
-                    return self._json(self.app.engine.snapshot(role))
+                    return self._json({**self.app.engine.snapshot(role), "build": self.app.build})
                 if p == "/api/export.csv":
                     return self._bytes(self.app.engine.export_csv().encode("utf-8-sig"),
                                        "text/csv; charset=utf-8",
@@ -265,6 +285,7 @@ class Handler(BaseHTTPRequestHandler):
                 due = now - last_sent >= SSE_KEEPALIVE_S
                 if (v != last_v and now - last_sent >= SSE_MIN_GAP_S) or due:
                     snap = app.engine.snapshot(role)
+                    snap["build"] = app.build
                     body = json.dumps(snap, ensure_ascii=False, separators=(",", ":"))
                     self.wfile.write(f"data: {body}\n\n".encode("utf-8"))
                     self.wfile.flush()

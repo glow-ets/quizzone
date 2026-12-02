@@ -3,7 +3,7 @@ import os
 import random
 
 from quizzone import protocol as P
-from quizzone.content import load_quiz
+from quizzone.content import Round, load_quiz
 from quizzone.engine import Config, Engine
 from quizzone.store import Store
 
@@ -22,12 +22,22 @@ class Clock:
         self.t += s
 
 
-def make_engine(teams=4, store_path=None, clock=None, wall=None, **cfg):
+def one_round(quiz):
+    """The shipped questions as a single round: no round intro or standings screens in between, for the
+    tests about question mechanics (test_rounds.py covers the rounds)."""
+    for q in quiz.questions:
+        q.round = 0
+    quiz.rounds = [Round({}, 0, len(quiz.questions))]
+    return quiz
+
+
+def make_engine(teams=4, store_path=None, clock=None, wall=None, rounds=False, **cfg):
     clock = clock or Clock()
     wall = wall or Clock(1_700_000_000.0)
     sent = []
     c = Config(teams=teams, **cfg)
-    e = Engine(load_quiz(CONTENT), Store(store_path), send=sent.append, clock=clock, wall=wall, config=c)
+    quiz = load_quiz(CONTENT) if rounds else one_round(load_quiz(CONTENT))
+    e = Engine(quiz, Store(store_path), send=sent.append, clock=clock, wall=wall, config=c)
     return e, clock, wall, sent
 
 

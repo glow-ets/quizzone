@@ -18,7 +18,7 @@ function lampsHtml(s) {
     let d = "";
     if (r && r.correct !== null) { cls += r.correct ? " up" : " down"; d = (r.delta > 0 ? "+" : "") + r.delta; }
     else if (r) cls += " lamp-none";
-    return `<div class="${cls}"><div class="dot"></div><div class="nm">${esc(teamName(tm))}</div><div class="sc" data-d="${esc(d)}">${tm.score}</div></div>`;
+    return `<div class="${cls}"><div class="dot"></div><div class="nm">${esc(teamName(tm))}</div><div class="sc" data-d="${esc(d)}">${tm.round_score}</div></div>`;
   }).join("");
 }
 /* ---- final scoreboard ---- */
@@ -87,7 +87,7 @@ function sceneSvg() {
     ${star(1460, 90, 44, "#ffd54a")}${star(1530, 170, 28, "var(--b)")}${star(1390, 190, 22, "var(--a)")}${star(560, 46, 24, "#ffd54a")}${star(850, 36, 18, "var(--b)")}${star(60, 80, 26, "var(--a)")}
   </svg>`;
 }
-function finalHtml(s) {
+function finalHtml(s, title, party = true) {
   const rows = [...s.podium].sort((a, b) => a.rank - b.rank || a.slot - b.slot);
   const maxRank = Math.max(1, ...rows.map(r => r.rank));
   const top = rows.filter(r => r.rank <= 3);
@@ -107,38 +107,80 @@ function finalHtml(s) {
     const n = base + (c < extra ? 1 : 0), part = rest.slice(at, at + n); at += n;
     return `<div class="pcol">${part.map(row).join("")}</div>`;
   }).join("");
-  return `${confettiHtml()}
-    <div class="ftitle"><span>${esc(t("screen.final"))}</span></div>
+  return `${party ? confettiHtml() : ""}
+    <div class="ftitle"><span>${esc(title)}</span></div>
     ${heroes.length ? `<div class="heroes ${classic ? "classic" : ""}">${ordered.map(hero).join("")}</div>` : ""}
     ${rest.length ? `<div class="podium" style="--cols:${cols}">${columns}</div>` : ""}
     <div class="scene" aria-hidden="true">${sceneSvg()}</div>`;
 }
+/* Top bar: "title · subtitle" on one line while it fits, otherwise the two parts stacked (no dot, no "..."). */
+function fitTitle() {
+  const el = $("ttl");
+  el.classList.remove("stacked");
+  if (el.querySelector(".t2") && el.scrollWidth > el.clientWidth + 1) el.classList.add("stacked");
+}
+let lastTitle = "";
+/* Just before the final ranking: a shaking trophy hiding a question mark, question marks floating all around. */
+function suspenseHtml() {
+  const COLORS = ["--a", "--b", "--c", "--d", "--e", "--glow"];
+  let marks = "";
+  for (let i = 0; i < 22; i++) {                     // fixed pseudo-random layout: no flicker between repaints
+    // at the left and right edges only, so nothing covers the trophy and the words in the middle
+    const x = (i % 2 ? 80 : 1) + (i * 41 + 7) % 15, y = (i * 29 + 13) % 86, size = 5 + (i * 7) % 5 * 2.2, dur = 3 + (i * 13) % 5 * .6;
+    marks += `<i style="left:${x}%;top:${y}%;font-size:${size}vmin;color:var(${COLORS[i % COLORS.length]});animation-duration:${dur}s;animation-delay:-${(i * 0.37) % dur}s;--r:${(i % 2 ? 1 : -1) * (8 + i % 4 * 6)}deg">?</i>`;
+  }
+  const word = t("screen.suspense").replace(/\.+$/, "");
+  return `<div class="qmarks" aria-hidden="true">${marks}</div>
+    <div class="mystery"><div class="trophy">${trophySvg("gold")}<span class="q">?</span></div>
+      <div class="ftitle"><span>${esc(word)}</span><span class="dots"><b>.</b><b>.</b><b>.</b></span></div></div>`;
+}
 function render() {
   if (!S) return;
-  $("ttl").textContent = S.title + (S.series ? " · " + S.series : "");
-  $("prog").textContent = S.question && !S.question.test ? t("screen.progress", { n: S.cursor + 1, total: S.total }) : "";
+  // during a question the round is named; on the lobby and the standings, the whole night (series)
+  const sub = S.question && S.round && S.round.name ? S.round.name : S.series;
+  const title = `<span class="t1">${esc(S.title)}</span>` + (sub ? `<span class="sep"> · </span><span class="t2">${esc(sub)}</span>` : "");
+  if (title !== lastTitle) { lastTitle = title; $("ttl").innerHTML = title; $("ttl").setAttribute("aria-label", S.title + (sub ? " · " + sub : "")); }
+  // progress within the round ("Domanda 3 di 4"), not over the whole night
+  const r = S.round || { first: 0, size: S.total };
+  $("prog").innerHTML = S.question && !S.question.test ? `<span>${esc(t("screen.progress_word"))}</span> <span>${esc(t("screen.progress_count", { n: S.cursor - r.first + 1, total: r.size }))}</span>` : "";
+  fitTitle();
   $("net").classList.toggle("hidden", S.link_ok && connected);
   const nT = S.teams.length, lampRows = nT <= 8 ? 1 : 2;
   $("lamps").style.setProperty("--cols", Math.max(1, Math.ceil(nT / lampRows)));      // 15 teams: 8 + 7, all boxes the same width
-  $("lamps").innerHTML = S.phase === "final" ? "" : lampsHtml(S);
+  $("lamps").innerHTML = ["final", "round_end", "suspense"].includes(S.phase) ? "" : lampsHtml(S);
   const q = S.question, st = $("stage");
-  $("root").classList.toggle("is-lobby", S.phase === "lobby" || (!q && S.phase !== "final"));
+  const lobbyLike = !q && !["final", "round_end", "suspense"].includes(S.phase);    // lobby, round intro
+  $("root").classList.toggle("is-lobby", lobbyLike || S.phase === "suspense");
   // Structure changes only when the phase/question changes; timers update separately.
   const key = [S.phase, q && q.id, S.reveal ? 1 : 0, S.lang].join("|");
   if (key === lastKey) { updateLive(); return; }
   lastKey = key;
-  if (S.phase === "lobby" || (!q && S.phase !== "final")) {
+  if (lobbyLike) {
     st.className = "stage center";
     const word = S.series || S.title;
     const letters = [...word].map((ch, i) => ch === " " ? `<i class="sp"></i>` : `<span style="--i:${i}">${esc(ch)}</span>`).join("");
+    // a round's intro is the lobby with the round's name in place of the quiz title
+    const intro = S.phase === "round_intro";
+    const h1 = intro ? S.round.name : (S.series ? S.title : "");
+    const sub = intro ? t("screen.round_intro", { n: S.round.size }) : t("screen.lobby", { n: S.teams.filter(x => x.online).length });
     st.innerHTML = `<div class="wordart" role="img" aria-label="${esc(word)}" style="--n:${[...word].length}">${letters}</div>
-      ${S.series ? `<h1>${esc(S.title)}</h1>` : ""}
-      <div class="sub">${esc(t("screen.lobby", { n: S.teams.filter(x => x.online).length }))}</div>`;
+      ${h1 ? `<h1 class="${intro ? "round-name" : ""}">${esc(h1)}</h1>` : ""}
+      <div class="sub">${esc(sub)}</div>`;
+    return;
+  }
+  if (S.phase === "suspense") {
+    st.className = "stage suspense";
+    st.innerHTML = suspenseHtml();
     return;
   }
   if (S.phase === "final") {
     st.className = "stage final";
-    st.innerHTML = finalHtml(S);
+    st.innerHTML = finalHtml(S, t("screen.final"));
+    return;
+  }
+  if (S.phase === "round_end") {                  // like the final, but for this round's points and without confetti
+    st.className = "stage final round-end";
+    st.innerHTML = finalHtml(S, t("screen.round_standings", { round: S.round.name }), false);
     return;
   }
   const reveal = S.phase === "reveal";
@@ -176,4 +218,6 @@ function frame() { updateLive(); requestAnimationFrame(frame); }
     S = s; render();
   }, up => { connected = up; render(); });
   requestAnimationFrame(frame);
+  addEventListener("resize", fitTitle);
+  document.fonts && document.fonts.ready.then(fitTitle);         // the web font changes the width of the title
 })();
