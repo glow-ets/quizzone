@@ -171,6 +171,9 @@ button, input, select { font: inherit; color: inherit; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .now { display: grid; gap: 6px; }
 .now .q {font-size: 18px;font-weight: 700;}
+/* "Prima manche 3/4   (tot 7/8)      Hanno risposto 1 su 2 dispositivi" */
+#progress .tot { margin-left: 1.2em; }
+#answered:not(:empty) { margin-left: 2.4em; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { color: var(--muted); font-weight: 700; font-size: 13px; }
@@ -182,6 +185,9 @@ td.adj { white-space: nowrap; }
 th.rpt.cur, td.rpt.cur { color: var(--ink); }
 /* the column being played (a round's, or the total on the final screen) has a light tint */
 table.teams .cur { background: var(--col-hl); }
+/* the slanted round name: its header cell keeps the normal background, the words themselves get the tint */
+table.teams th.rot.cur { background: none; }
+table.teams th.rot.cur span { background: var(--col-hl); padding: 1px 6px; border-radius: 4px; }
 table.teams thead th { vertical-align: bottom; }
 table.teams thead tr:first-child th.rot { border-bottom: 0; }
 th.rot { height: var(--rh, 4em); min-width: 2.8em; padding: 0; position: relative; }

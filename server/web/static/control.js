@@ -40,9 +40,10 @@ function render() {
   $("p-phase").textContent = t(PHASE[s.phase]);
   const multi = (s.rounds || []).length > 1, live = s.question && !s.question.test;
   // "Prima manche 3/4 (tot 7/8)": question within the round, then within the whole night
-  $("progress").textContent = !live ? t("ctl.total", { total: s.total }) : multi
-    ? t("ctl.progress_round", { round: s.round.name, n: s.cursor - s.round.first + 1, of: s.round.size, i: s.cursor + 1, total: s.total })
-    : t("screen.progress", { n: s.cursor + 1, total: s.total });
+  $("progress").innerHTML = esc(!live ? t("ctl.total", { total: s.total }) : multi
+    ? t("ctl.progress_round", { round: s.round.name, n: s.cursor - s.round.first + 1, of: s.round.size })
+    : t("screen.progress", { n: s.cursor + 1, total: s.total }))
+    + (live && multi ? `<span class="tot">${esc(t("ctl.progress_total", { i: s.cursor + 1, total: s.total }))}</span>` : "");
   $("answered").textContent = ["open", "closed"].includes(s.phase) ? t("ctl.answered", { n: s.answered_count, of: s.expected_count }) : "";
   $("qtext").textContent = s.question ? (s.question.test ? t("ctl.test_running") : s.question.text) : "";
   $("round").textContent = multi && !live && !["final", "suspense"].includes(s.phase) ? s.round.name : "";
